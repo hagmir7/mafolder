@@ -38,7 +38,7 @@ export default function Page() {
         Management credentials are stored only in this browser. Save a secure
         copy elsewhere.
       </p>
-      <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         {guests.length ? (
           guests.map((g) => (
             <Link
