@@ -1,0 +1,114 @@
+# Parcel
+
+Private file sharing and a transfer-based file manager, built with Laravel 13 (PHP 8.4) and Next.js 16 (JavaScript, React 19, Tailwind 4). Dependency lockfiles are included. The interface uses Uppy for direct S3 uploads, TanStack Query, React Hook Form and Zod.
+
+## Local setup
+
+Requirements: Docker Engine with Compose v2, at least 4 GiB available for ClamAV, storage for your transfers, and temporary disk sufficient for your configured archive budget. No paid services are required. Do not expose this development stack to the internet.
+
+1. Copy root `.env.example` to `.env`, and `backend/.env.example` to `backend/.env`. Replace the four root development credential values with independently generated values. There is no seeded administrator or fixed admin password.
+2. Add `127.0.0.1 storage.localhost` to the host machine's hosts file if your resolver does not resolve `.localhost` names. Both the browser and backend must reach the **same signed hostname**. Compose supplies container-side host resolution.
+3. Run:
+
+   ```sh
+   docker compose build
+   docker compose up -d mysql redis storage clamav mailpit
+   ```
+
+   Generate a key with `docker compose run --rm backend php artisan key:generate --show`, then place that value in host `backend/.env` as `APP_KEY`. Keep it secret and back it up. All application containers must use the same key.
+
+4. Initialize the application and storage, then start the application:
+
+   ```sh
+   docker compose run --rm backend php artisan migrate --force
+   docker compose run --rm backend php artisan sharing:storage-init
+   docker compose up -d backend worker scheduler frontend
+   docker compose exec backend php artisan sharing:create-admin
+   ```
+
+Open http://localhost:3000. The API is http://localhost:8000; development mail is at http://localhost:8025. ClamAV may take several minutes to download signatures. Transfers remain processing while the scanner is unavailable, then fail closed after bounded retries. Inspect `docker compose logs worker clamav` and `php artisan queue:failed` if a transfer fails. Correct the problem and create a new transfer rather than bypassing a scan.
+
+The default storage service is SeaweedFS 4.55, using its private, credentialed S3 endpoint. Production may use Amazon S3 or another verified compatible service. MinIO community downloads are no longer available from the vendor, so they are not a default dependency. Storage configuration is applied through the S3 SDK command above.
+
+## Native development
+
+Use PHP 8.4 with PDO MySQL/SQLite, fileinfo, mbstring, GD, ZIP, intl, curl, and OpenSSL; Composer 2; Node 22; MySQL 8.4; Redis; S3-compatible storage; SMTP; and ClamAV. Copy env examples, configure reachable service hosts, then:
+
+```sh
+cd backend
+composer install
+php artisan key:generate
+php artisan migrate
+php artisan sharing:storage-init
+php artisan serve --host=127.0.0.1 --port=8000
+# Separate terminals, same backend environment:
+php artisan queue:work --timeout=7200 --tries=4
+php artisan schedule:work
+# Frontend:
+cd ../frontend
+npm ci
+cp .env.example .env.local
+npm run dev
+```
+
+SQLite is useful for isolated unit/feature tests. Production and concurrency verification require MySQL. The PHP development server and `next dev` are local tools; use PHP-FPM behind a TLS reverse proxy and the standalone Next server in production. The Docker backend image's default command is a development server and must be replaced for production.
+
+## Search visibility and public launch
+
+The homepage, `/how-it-works`, and `/security` have unique titles/descriptions, canonical URLs, social preview metadata, and crawlable HTML. A branded 1200×630 PNG is served at `/social/og`. The homepage includes WebSite/WebApplication structured data with actual features and no invented reviews or pricing.
+
+Search indexing is **off by default**, including on localhost and staging. Before a public HTTPS launch, configure the frontend environment (or root `.env` for Compose):
+
+```dotenv
+SITE_URL=https://your-actual-domain.com
+SEO_INDEXING_ENABLED=true
+```
+
+Replace the example hostname with your real public origin. Rebuild and restart the frontend after changes (`npm run build` then restart the Node server, or `docker compose build frontend` and `docker compose up -d frontend`). Keep the same values at build and runtime. The launch switch requires an HTTPS hostname; loopback, IP-only, `.local`, `.test`, and `.invalid` hosts remain non-indexable. Set the flag to false for private/staging environments.
+
+When enabled, `/sitemap.xml` contains only the three public pages and `/robots.txt` advertises that sitemap. Private transfer URLs, guest management, accounts, authentication and admin routes retain noindex/nofollow response headers and metadata, with no canonical bearer links or transfer-specific social previews. Private HTML remains crawlable so search engines can read noindex; robots.txt is not an authorization mechanism. Backend access rules still protect files.
+
+After public launch, verify site ownership in Google Search Console and submit your real `/sitemap.xml`. Test SEO with `npm test` and `npx playwright test e2e/seo.spec.js`; set `E2E_SITE_URL` and `E2E_SEO_INDEXING_ENABLED=true` when testing an indexing-enabled build.
+
+## Product behavior
+
+- Guests: 2 GiB / 20 files / 1-day default expiration. Accounts: 10 GiB / 100 files / 7-day default expiration and 20 GiB storage quota. Maximum configurable retention in the UI is 30 days. `/api/v1/capabilities` supplies actual configured limits.
+- ClamAV has a documented per-file scanning ceiling around 2 GB. This setup enforces **1,900 MiB per file** (1,992,294,400 bytes) before issuing upload URLs. Transfer totals remain 2 / 10 GiB. Raise `SCANNER_MAX_FILE_BYTES` only with a replacement scanner verified for that capacity. 1 GiB = 1,073,741,824 bytes; 1 MiB = 1,048,576 bytes.
+- Files upload directly to private storage; multipart begins at 32 MiB, with 16 MiB parts and three concurrent requests. Uppy displays progress, speed and estimated time. Pause/resume/retry/cancel are available. Refresh recovery asks for the original files and verifies name, size, modification time, and first/last 64 KiB SHA-256 samples; it is an identity safeguard, not a full-file integrity hash. Completed parts are reconciled with storage.
+- A guest receives a separate 256-bit management credential. Only its SHA-256 hash is stored in the database. The browser stores the credential separately from the public link. Save the transfer ID and key securely: losing both browser storage and your copy means losing management access. Never put this key in a URL or analytics.
+- Files remain inaccessible until every file passes required checks. Rejected or permanently failed scans fail the entire transfer and queue deletion. Create a replacement transfer after correcting the rejected file. Scanner outages retry at 30, 120 and 600 seconds; exhausted attempts fail closed.
+- Account overview and My files show real, paginated transfer data, search and status filters. Files belong to immutable transfers; rename/settings/revoke/delete act on their transfer. There is no folder hierarchy, independent file moving, or editing of an uploaded file set.
+- Password grants are session-bound, transfer-scoped, expire in 15 minutes, and invalidate when the password changes. Public metadata is withheld until authorization.
+- One new file or ZIP download authorization consumes one count. Previews and ZIP preparation do not. A UUID idempotency key lets retries within the authorization lifetime reuse the count. A download count means a URL was authorized, not that every byte was delivered.
+- ZIPs are created on demand in background jobs and reuse the immutable transfer file set. Names are flattened, traversal components removed, and duplicates receive ` (2)`, ` (3)` suffixes. Default maximum archive is 10 GiB, with 24 GiB temporary budget. Sources and ZIPs use disk streams, not full-transfer memory buffers.
+- Original HTML/SVG are attachment-only. Small JPEG/PNG/WebP files receive re-encoded PNG previews. PDF/audio/video originals open on an isolated storage origin. Raster derivatives above the configured 20 MiB / 24 megapixel processing guard may have no preview. Downloads still work.
+- Registered senders may opt in to email notification of authorized downloads. Administrators can suspend users, review reports, inspect transfers, revoke access and inspect audit logs. Suspension stops account management; existing recipient links remain until revoked by an admin.
+
+## Verification
+
+```sh
+cd backend
+php artisan test --compact
+php vendor/bin/pint --test
+cd ../frontend
+npm test
+npm run build
+npx playwright test e2e/interface.spec.js e2e/csrf.spec.js
+# Full workflows require working API, S3, worker and ClamAV (or the test-only scanner):
+npx playwright test e2e/sharing.spec.js
+```
+
+Playwright uses installed Chrome by default; use `E2E_BROWSER_CHANNEL=msedge` for Edge or install a supported browser. Set `E2E_BASE_URL` if the frontend is elsewhere. The expired-transfer scenario requires `E2E_EXPIRED_TOKEN` pointing to an expired fixture in your isolated test database. These are real browser workflows with real storage, not route-mocked successes.
+
+For controlled automated scans, run the API **and worker** with `APP_ENV=testing` and `TEST_SCANNER_MODE=clean`, `reject`, or `outage`. This explicit fixture is never selected in `local` or `production`, where ClamAV remains mandatory. Do not use testing mode on a public instance. The scanner interface is also replaced directly by test doubles in feature tests.
+
+The real MySQL race harness refuses to run unless the configured database ends in `_test` or `_race`. It **recreates that database's tables**. Create a disposable database, configure DB environment values, then run:
+
+```sh
+cd backend
+DB_CONNECTION=mysql DB_DATABASE=parcel_race DB_HOST=127.0.0.1 DB_USERNAME=parcel DB_PASSWORD=... CACHE_STORE=array php tests/mysql-races.php
+```
+
+It runs 16 PHP processes for each quota reservation, download limit, and same-key idempotency case. PowerShell users should set `$env:DB_CONNECTION`, `$env:DB_DATABASE` and the other environment variables before running PHP.
+
+See [verification results](docs/verification.md) for what was actually run, [architecture](docs/architecture.md), [operations](docs/operations.md), and the [OpenAPI contract](docs/openapi.json). Regenerate the contract after route changes with `node scripts/openapi.mjs`.

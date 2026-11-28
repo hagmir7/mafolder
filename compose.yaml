@@ -1,0 +1,101 @@
+name: parcel
+x-backend: &backend
+  build: ./backend
+  env_file: ./backend/.env
+  environment: &backend-env
+    APP_URL: http://localhost:8000
+    FRONTEND_URL: http://localhost:3000
+    DB_CONNECTION: mysql
+    DB_HOST: mysql
+    DB_DATABASE: parcel
+    DB_USERNAME: parcel
+    DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in the root .env}
+    REDIS_CLIENT: predis
+    REDIS_HOST: redis
+    CACHE_STORE: redis
+    QUEUE_CONNECTION: redis
+    SESSION_DRIVER: database
+    SANCTUM_STATEFUL_DOMAINS: localhost:3000,localhost:8000
+    AWS_ENDPOINT: http://storage.localhost:9000
+    AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY}
+    AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY}
+    AWS_DEFAULT_REGION: us-east-1
+    AWS_BUCKET: parcel
+    AWS_USE_PATH_STYLE_ENDPOINT: 'true'
+    FILESYSTEM_DISK: s3
+    CLAMAV_HOST: clamav
+    PREVIEW_ORIGIN: http://storage.localhost:9000
+    MAIL_MAILER: smtp
+    MAIL_HOST: mailpit
+    MAIL_PORT: 1025
+    LOG_CHANNEL: stderr
+  volumes:
+    - app-storage:/app/storage
+  extra_hosts:
+    - 'storage.localhost:host-gateway'
+  depends_on:
+    mysql: {condition: service_healthy}
+    redis: {condition: service_started}
+    storage: {condition: service_started}
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: parcel
+      MYSQL_USER: parcel
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck: {test: [CMD, mysqladmin, ping, -h, localhost], interval: 5s, retries: 30}
+  redis:
+    image: redis:7-alpine
+    command: [redis-server, --appendonly, 'yes']
+    volumes: [redis-data:/data]
+  storage:
+    image: chrislusf/seaweedfs:4.55
+    command: ['mini','-dir=/data','-ip=storage','-ip.bind=0.0.0.0','-s3.port=9000','-s3.allowedOrigins=http://localhost:3000','-s3.port.iceberg=0','-s3.port.lance=0']
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY}
+      S3_BUCKET: parcel
+    ports: ['127.0.0.1:9000:9000']
+    volumes: [object-data:/data]
+  clamav:
+    image: clamav/clamav:stable
+    volumes: [clam-db:/var/lib/clamav,'./infra/clamd.conf:/etc/clamav/clamd.conf:ro']
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ['127.0.0.1:8025:8025']
+  backend:
+    <<: *backend
+    ports: ['127.0.0.1:8000:8000']
+  worker:
+    <<: *backend
+    command: [php, artisan, 'queue:work', '--sleep=2', '--tries=4', '--timeout=7200']
+    tmpfs: ['/tmp:size=26g,mode=1777']
+  scheduler:
+    <<: *backend
+    command: [php, artisan, 'schedule:work']
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        SITE_URL: ${SITE_URL:-http://localhost:3000}
+        SEO_INDEXING_ENABLED: ${SEO_INDEXING_ENABLED:-false}
+        SITE_OPERATOR_NAME: ${SITE_OPERATOR_NAME:-}
+        SITE_SUPPORT_EMAIL: ${SITE_SUPPORT_EMAIL:-contact@Parcel.com}
+        ADSENSE_PUBLISHER_ID: ${ADSENSE_PUBLISHER_ID:-}
+    environment:
+      SITE_URL: ${SITE_URL:-http://localhost:3000}
+      SEO_INDEXING_ENABLED: ${SEO_INDEXING_ENABLED:-false}
+      SITE_OPERATOR_NAME: ${SITE_OPERATOR_NAME:-}
+      SITE_SUPPORT_EMAIL: ${SITE_SUPPORT_EMAIL:-contact@Parcel.com}
+      ADSENSE_PUBLISHER_ID: ${ADSENSE_PUBLISHER_ID:-}
+    ports: ['127.0.0.1:3000:3000']
+    depends_on: [backend]
+volumes:
+  mysql-data:
+  redis-data:
+  object-data:
+  app-storage:
+  clam-db:

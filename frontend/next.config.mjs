@@ -1,0 +1,46 @@
+import { privatePaths, site } from "./src/lib/seo.js";
+
+const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const storage =
+  process.env.NEXT_PUBLIC_STORAGE_ORIGIN || "http://storage.localhost:9000";
+export default {
+  output: "standalone",
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          ...(!site.indexingEnabled
+            ? [
+                {
+                  key: "X-Robots-Tag",
+                  value: "noindex, nofollow, nosnippet, noimageindex",
+                },
+              ]
+            : []),
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=()",
+          },
+          {
+            key: "Content-Security-Policy",
+            value: `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: ${storage}; connect-src 'self' ${api} ${storage}; media-src 'self' blob: ${storage}; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`,
+          },
+        ],
+      },
+      ...privatePaths.map((path) => ({
+        source: `${path}/:path*`,
+        headers: [
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow, nosnippet, noimageindex",
+          },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      })),
+    ];
+  },
+};

@@ -1,0 +1,10 @@
+.cache/
+node_modules/
+.env
+*.log
+frontend/.next/
+frontend/playwright-report/
+frontend/test-results/
+backend/vendor/
+backend/database/*.sqlite
+backend/storage/app/private/*

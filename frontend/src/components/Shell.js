@@ -1,0 +1,200 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Package,
+  Plus,
+  FolderOpen,
+  LayoutDashboard,
+  Settings,
+  Shield,
+  Moon,
+  Sun,
+  LogOut,
+  Link2,
+} from "lucide-react";
+import { api, bytes } from "@/lib/api";
+export default function Shell({ children }) {
+  const path = usePathname();
+  const [dark, setDark] = useState(false);
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => api("auth/me"),
+    retry: false,
+  });
+  useEffect(() => {
+    const d = localStorage.getItem("theme") === "dark";
+    setDark(d);
+    document.documentElement.classList.toggle("dark", d);
+  }, []);
+  function theme() {
+    const d = !dark;
+    setDark(d);
+    localStorage.setItem("theme", d ? "dark" : "light");
+    document.documentElement.classList.toggle("dark", d);
+  }
+  const links = [
+    ["/", Plus, "New transfer"],
+    ["/dashboard", LayoutDashboard, "Overview"],
+    ["/files", FolderOpen, "My files"],
+    ["/manage", Link2, "Guest transfers"],
+    ["/settings", Settings, "Settings"],
+  ];
+  return (
+    <div className="min-h-screen md:flex">
+      <aside className="flex items-center gap-3 border-b p-3 md:fixed md:inset-y-0 md:left-0 md:z-20 md:w-52 md:flex-col md:items-stretch md:border-r md:border-b-0 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <Link
+          href="/"
+          aria-label="Parcel home"
+          className="flex shrink-0 items-center gap-2 text-2xl font-extrabold tracking-tight"
+        >
+          <span className="flex rounded-lg bg-violet-600 p-2 text-white">
+            <Package size={23} />
+          </span>
+          <span className="hidden sm:inline">
+            parcel
+            <span className="text-violet-600 dark:text-violet-400">.</span>
+          </span>
+        </Link>
+        <div className="mt-6 mb-2 hidden px-3 text-xs font-semibold tracking-widest md:block text-slate-500 dark:text-slate-400">
+          YOUR WORKSPACE
+        </div>
+        <nav className="ml-auto flex gap-1 md:ml-0 md:block md:w-full">
+          {links.map(([href, Icon, label]) => (
+            <Link
+              key={href}
+              href={href}
+              aria-label={label}
+              className={
+                path === href
+                  ? "flex shrink-0 items-center gap-2 rounded-lg p-2 text-sm font-medium transition-colors hover:bg-violet-50 dark:hover:bg-violet-950/50 md:mb-1 md:w-full md:px-3 bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300"
+                  : "flex shrink-0 items-center gap-2 rounded-lg p-2 text-sm font-medium transition-colors hover:bg-violet-50 dark:hover:bg-violet-950/50 md:mb-1 md:w-full md:px-3 text-slate-500 dark:text-slate-400"
+              }
+            >
+              <div className="flex gap-2">
+                <Icon size={19} />
+                <span className="hidden md:inline">{label}</span>
+              </div>
+              {href === "/" && (
+                <span className="ml-auto hidden rounded border border-violet-200 px-1 text-xs dark:border-violet-800 md:inline">
+                  N
+                </span>
+              )}
+            </Link>
+          ))}
+          {me.data?.user.is_admin && (
+            <Link
+              href="/admin"
+              aria-label="Administration"
+              className="flex shrink-0 items-center gap-2 rounded-lg p-2 text-sm font-medium transition-colors hover:bg-violet-50 dark:hover:bg-violet-950/50 md:mb-1 md:w-full md:px-3 text-slate-500 dark:text-slate-400"
+            >
+              <Shield size={19} />
+              <span className="hidden md:inline">Administration</span>
+            </Link>
+          )}
+        </nav>
+        <div className="mt-auto hidden w-full pt-4 md:block">
+          {me.data ? (
+            <>
+              <div className="mb-3 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800 [&>strong]:ml-1.5 [&>strong]:text-slate-700 dark:[&>strong]:text-slate-200 [&>span]:my-2 [&>span]:block text-slate-500 dark:text-slate-400">
+                <div className="flex gap-2">
+                  <FolderOpen size={17} />
+                  <strong>Your storage</strong>
+                </div>
+                <span>
+                  {bytes(me.data.storage_bytes)} of {bytes(me.data.quota_bytes)}
+                </span>
+                <progress
+                  value={me.data.storage_bytes}
+                  max={me.data.quota_bytes}
+                  className="h-1.5 w-full overflow-hidden rounded-full accent-violet-600 dark:accent-violet-400"
+                />
+              </div>
+              <div className="flex items-center gap-2 text-xs [&_strong]:block [&_small]:block [&_small]:text-slate-500 dark:[&_small]:text-slate-400 [&>button]:ml-auto">
+                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full font-semibold bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400">
+                  {me.data.user.name[0]}
+                </span>
+                <div>
+                  <strong>{me.data.user.name}</strong>
+                  <small>Personal account</small>
+                </div>
+                <button
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
+                  aria-label="Log out"
+                  onClick={async () => {
+                    await api("auth/logout", {
+                      method: "POST",
+                    });
+                    location.href = "/";
+                  }}
+                >
+                  <LogOut size={17} />
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-800 dark:bg-slate-950 [&>svg]:mb-2 [&>svg]:text-violet-500 [&>strong]:block [&>p]:my-2 [&>p]:text-xs [&>p]:leading-relaxed [&>p]:text-slate-500 dark:[&>p]:text-slate-400">
+              <Shield size={23} />
+              <strong>A space of your own</strong>
+              <p>
+                Create an account to keep your transfers organized for longer.
+              </p>
+              <Link
+                className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                href="/register"
+              >
+                Create free account
+              </Link>
+            </div>
+          )}
+        </div>
+      </aside>
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col md:ml-52">
+        <header className="flex h-12 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 md:px-4 dark:border-slate-800 dark:bg-slate-900">
+          <span className="text-xs [&>span]:mx-2 [&>span]:text-slate-300 dark:[&>span]:text-slate-600 text-slate-500 dark:text-slate-400">
+            Workspace <span>/</span>{" "}
+            {links.find((x) => x[0] === path)?.[2] || ({ "/about": "About us", "/contact": "Contact us", "/terms": "Terms of Service", "/privacy": "Privacy Policy", "/security": "Security", "/how-it-works": "How it works" })[path] || "Transfer"}
+          </span>
+          <div className="flex items-center gap-3">
+            <button
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
+              onClick={theme}
+              aria-label="Toggle color theme"
+            >
+              {dark ? <Sun size={19} /> : <Moon size={19} />}
+            </button>
+            {!me.data && (
+              <Link
+                href="/login"
+                className="text-sm font-medium hover:underline text-violet-600 dark:text-violet-400"
+              >
+                Log in
+              </Link>
+            )}
+            <span className="hidden items-center gap-1.5 text-xs lg:inline-flex text-slate-500 dark:text-slate-400">
+              <Shield size={14} /> Private by design
+            </span>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-3 md:p-4">
+          {children}
+        </main>
+        <footer className="flex min-h-10 flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-3 py-3 text-xs text-slate-500 md:px-4 dark:border-slate-800 dark:text-slate-400 [&>span:nth-child(2)]:hidden xl:[&>span:nth-child(2)]:inline">
+          <span>© {new Date().getFullYear()} Parcel</span>
+          <span>Thoughtfully simple file sharing.</span>
+          <nav aria-label="Resources" className="flex flex-wrap items-center gap-x-4 gap-y-3 [&_a]:hover:underline">
+            <Link href="/about">About us</Link>
+            <Link href="/contact">Contact us</Link>
+            <Link href="/how-it-works">How it works</Link>
+            <Link href="/security">Security</Link>
+            <Link href="/privacy">Privacy Policy</Link>
+            <Link href="/terms">Terms of Service</Link>
+          </nav>
+        </footer>
+      </div>
+    </div>
+  );
+}

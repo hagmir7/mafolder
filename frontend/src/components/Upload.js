@@ -1,0 +1,723 @@
+"use client";
+
+import { useState, useRef, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import Uppy from "@uppy/core";
+import AwsS3 from "@uppy/aws-s3";
+import UploadProgress from "@/components/UploadProgress";
+import TransferShare from "@/components/TransferShare";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import Link from "next/link";
+import {
+  UploadCloud,
+  FileText,
+  SlidersHorizontal,
+  ShieldCheck,
+  Link2,
+  Clock,
+  CheckCircle2,
+  FolderOpen,
+  Lock,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import { api, bytes } from "@/lib/api";
+import { fingerprint } from "@/lib/fingerprint";
+import { en } from "@/lib/strings";
+const schema = z.object({
+  title: z.string().trim().max(100, "Use 100 characters or fewer."),
+  message: z.string().max(3000),
+  password: z
+    .string()
+    .refine((x) => !x || x.length >= 8, "Use at least 8 characters."),
+  days: z.coerce.number().min(1).max(30),
+  download_limit: z.string(),
+  notify: z.boolean(),
+});
+export default function Upload() {
+  const [files, setFiles] = useState([]),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [session, setSession] = useState(null),
+    [saved, setSaved] = useState(null),
+    [uppy, setUppy] = useState(null),
+    [success, setSuccess] = useState(null);
+  const input = useRef();
+  const sessionRef = useRef();
+  const activeUppy = useRef();
+  const caps = useQuery({
+    queryKey: ["capabilities"],
+    queryFn: () => api("capabilities"),
+  });
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+    setValue,
+  } = useForm({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      title: "",
+      message: "",
+      password: "",
+      days: 1,
+      download_limit: "",
+      notify: true,
+    },
+  });
+  useEffect(() => {
+    try {
+      setSaved(JSON.parse(localStorage.getItem("parcel-upload") || "null"));
+    } catch {}
+    return () => {
+      const u = activeUppy.current;
+      if (!u) return;
+      u.pauseAll();
+      const s3 = u.getPlugin("AwsS3Multipart");
+      for (const f of u.getFiles())
+        s3?.resetUploaderReferences(f.id, {
+          abort: false,
+        });
+      u.destroy();
+    };
+  }, []);
+  useEffect(() => {
+    if (caps.data) setValue("days", caps.data.default_days);
+  }, [caps.data, setValue]);
+  async function select(list) {
+    setError("");
+    const newFiles = Array.from(list);
+    if (session) return;
+    const combined = [...files, ...newFiles];
+    if (combined.length > (caps.data?.max_files || 20)) {
+      setError("Too many files.");
+      return;
+    }
+    if (combined.some((f) => f.size > (caps.data?.max_file_bytes || 0))) {
+      setError(
+        `Each file must be at most ${bytes(caps.data.max_file_bytes)} with the configured scanner.`,
+      );
+      return;
+    }
+    if (
+      combined.reduce((n, f) => n + f.size, 0) > (caps.data?.max_bytes || 0)
+    ) {
+      setError("The selected files exceed your transfer limit.");
+      return;
+    }
+    setFiles(combined);
+  }
+  async function buildUploader(current, selected) {
+    sessionRef.current = current;
+    const fileMap = new Map(selected.map((f, i) => [f, current.data.files[i]]));
+    const call = (f, action, body = {}) =>
+      api(`transfers/${current.data.id}/files/${f.meta.serverId}/${action}`, {
+        method: "POST",
+        management: current.management_token,
+        body,
+      });
+    const uploader = new Uppy({
+      autoProceed: false,
+      restrictions: {
+        maxNumberOfFiles: current.data.files.length,
+      },
+      onBeforeFileAdded: (file) => (file.meta.serverId ? file : false),
+    });
+    uploader.use(AwsS3, {
+      limit: 3,
+      retryDelays: [
+        0,
+        1000 + Math.random() * 500,
+        3000 + Math.random() * 1000,
+        9000 + Math.random() * 2000,
+      ],
+      allowedMetaFields: false,
+      shouldUseMultipart: (f) => f.size >= caps.data.multipart_threshold,
+      getChunkSize: () => caps.data.chunk_bytes,
+      getUploadParameters: (f) => call(f, "init"),
+      createMultipartUpload: async (f) => {
+        const s = await call(f, "init");
+        if (s.complete)
+          return {
+            uploadId: "complete",
+            key: f.meta.serverId,
+          };
+        return s;
+      },
+      signPart: (f, { partNumber }) =>
+        call(f, "sign", {
+          partNumber,
+        }),
+      listParts: (f) => call(f, "parts"),
+      completeMultipartUpload: async (f) => {
+        await call(f, "complete");
+        return {
+          location: "",
+        };
+      },
+      abortMultipartUpload: async (f) => {
+        await call(f, "abort");
+      },
+    });
+    uploader.on("upload-success", async (f) => {
+      try {
+        await call(f, "complete");
+      } catch (e) {
+        setError(e.message);
+      }
+    });
+    uploader.on("complete", async (result) => {
+      if (result.failed.length) return;
+      try {
+        for (const f of uploader.getFiles()) await call(f, "complete");
+        await api(`transfers/${current.data.id}/finalize`, {
+          method: "POST",
+          management: current.management_token,
+        });
+        localStorage.removeItem("parcel-upload");
+        setSuccess(current);
+        setSaved(null);
+      } catch (e) {
+        setError(e.message);
+      }
+    });
+    uploader.on("upload-error", (_f, e) => setError(e.message));
+    for (const f of selected) {
+      const server = fileMap.get(f);
+      if (server.state === "uploaded") continue;
+      const fid = uploader.addFile({
+        name: f.name,
+        type: f.type,
+        data: f,
+        meta: {
+          serverId: server.id,
+        },
+      });
+      if (f.size >= caps.data.multipart_threshold) {
+        const state = await call(uploader.getFile(fid), "init");
+        uploader.setFileState(fid, {
+          s3Multipart: {
+            uploadId: state.uploadId,
+            key: state.key,
+          },
+        });
+      }
+    }
+    if (uploader.getFiles().length === 0) {
+      await api(`transfers/${current.data.id}/finalize`, {
+        method: "POST",
+        management: current.management_token,
+      });
+      localStorage.removeItem("parcel-upload");
+      setSuccess(current);
+    }
+    activeUppy.current = uploader;
+    setUppy(uploader);
+    setSession(current);
+    return uploader;
+  }
+  async function create(values) {
+    setError("");
+    if (!files.length) {
+      setError("Choose at least one file.");
+      return;
+    }
+    if (!caps.data) {
+      setError("Upload limits could not be loaded.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const identities = await Promise.all(files.map(fingerprint));
+      const current = await api("transfers", {
+        method: "POST",
+        body: {
+          ...values,
+          password: values.password || null,
+          download_limit: values.download_limit
+            ? Number(values.download_limit)
+            : null,
+          files: files.map((f) => ({
+            name: f.name,
+            size: f.size,
+          })),
+        },
+      });
+      const metadata = {
+        ...current,
+        identities,
+      };
+      localStorage.setItem("parcel-upload", JSON.stringify(metadata));
+      const guests = JSON.parse(localStorage.getItem("parcel-guests") || "[]");
+      if (current.management_token)
+        localStorage.setItem(
+          "parcel-guests",
+          JSON.stringify([
+            ...guests,
+            {
+              id: current.data.id,
+              title: current.data.title,
+              key: current.management_token,
+            },
+          ]),
+        );
+      const uploader = await buildUploader(metadata, files);
+      await uploader.upload();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function resume(list) {
+    setError("");
+    setBusy(true);
+    try {
+      const selected = Array.from(list);
+      const identities = await Promise.all(selected.map(fingerprint));
+      const ordered = saved.identities.map(
+        (id) => selected[identities.indexOf(id)],
+      );
+      if (
+        ordered.some((f) => !f) ||
+        selected.length !== saved.identities.length
+      )
+        throw new Error(
+          "Reselect every original file, with matching name, size, modification time and sampled contents.",
+        );
+      const current = await api(`transfers/${saved.data.id}`, {
+        management: saved.management_token,
+      });
+      if (current.data.state !== "uploading")
+        throw new Error(
+          `Transfer is ${current.data.state}. Open its management page.`,
+        );
+      const uploader = await buildUploader(
+        {
+          ...saved,
+          data: current.data,
+        },
+        ordered,
+      );
+      if (uploader.getFiles().length) await uploader.upload();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function cancel() {
+    if (!session) return;
+    try {
+      activeUppy.current?.cancelAll();
+      await api(`transfers/${session.data.id}`, {
+        method: "DELETE",
+        management: session.management_token,
+      });
+      localStorage.removeItem("parcel-upload");
+      activeUppy.current?.destroy();
+      setUppy(null);
+      setSession(null);
+      setFiles([]);
+      setSaved(null);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  if (success)
+    return (
+      <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 text-center [&>svg]:mx-auto [&>svg]:mb-3 [&>svg]:text-violet-500 [&>input]:my-3">
+        <CheckCircle2 size={52} />
+        <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
+          Ready to share a little something?
+        </h1>
+        <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+          Your link is ready. Downloads open after the required security checks
+          pass.
+        </p>
+        <div className="text-left">
+          <TransferShare token={success.data.token} />
+        </div>
+        <div className="my-3 flex flex-wrap items-center gap-2 justify-center">
+          <Link
+            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            href={`/manage/${success.data.id}`}
+          >
+            Manage transfer
+          </Link>
+          <Link
+            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            href={`/t/${success.data.token}`}
+          >
+            Open transfer
+          </Link>
+        </div>
+        {success.management_token && (
+          <div className="my-3 rounded-lg p-3 text-sm leading-relaxed wrap-anywhere bg-violet-50 dark:bg-violet-950/50">
+            <strong>{en.management}</strong>
+            <p className="font-mono">{success.management_token}</p>
+            <small>Stored in this browser. Keep a separate secure copy.</small>
+          </div>
+        )}
+      </div>
+    );
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 [&>div>p]:mb-0">
+        <div>
+          <div className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-violet-600 dark:text-violet-400">
+            <span>✦</span> A LITTLE SPACE FOR BIG IDEAS
+          </div>
+          <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
+            {en.tagline}
+          </h1>
+          <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+            Upload multiple files, share a private link, and control access with
+            passwords and expiration dates.
+          </p>
+        </div>
+        {caps.data && (
+          <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 text-slate-500 dark:text-slate-400">
+            <ShieldCheck size={14} /> Up to {bytes(caps.data.max_bytes)} per
+            transfer
+          </span>
+        )}
+      </div>
+      {error && (
+        <div
+          role="alert"
+          className="my-3 rounded-lg p-3 text-sm leading-relaxed wrap-anywhere bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
+        >
+          {error}
+        </div>
+      )}
+      {caps.error && (
+        <div
+          role="alert"
+          className="my-3 rounded-lg p-3 text-sm leading-relaxed wrap-anywhere bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
+        >
+          Cannot connect to the API. Check that the backend is running.
+        </div>
+      )}
+      {saved && !session && (
+        <div className="my-3 rounded-lg p-3 text-sm leading-relaxed wrap-anywhere bg-violet-50 dark:bg-violet-950/50">
+          <strong>An unfinished upload is saved.</strong>
+          <p>
+            Reselect the original files to resume. Your browser does not retain
+            access to the file bytes after refresh.
+          </p>
+          <input
+            type="file"
+            multiple
+            disabled={!caps.data || busy}
+            aria-label="Reselect original files"
+            onChange={(e) => resume(e.target.files)}
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-2 focus:outline-offset-1 focus:outline-violet-500 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          />
+          <Link
+            className="text-sm font-medium hover:underline text-violet-600 dark:text-violet-400"
+            href={`/manage/${saved.data.id}`}
+          >
+            Manage or delete this transfer
+          </Link>
+        </div>
+      )}
+      <form onSubmit={handleSubmit(create)}>
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]">
+          <section>
+            <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+              <div className="mb-3 flex items-center justify-between gap-2 [&>h2]:mb-0 [&>h2]:text-sm">
+                <h2 className="mb-2 text-base font-semibold tracking-tight">
+                  <span className="mr-2 inline-flex rounded-lg p-1.5 align-middle bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400">
+                    <FileText size={17} />
+                  </span>
+                  Your files
+                </h2>
+                <span className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  {files.length} selected ·{" "}
+                  {bytes(files.reduce((n, f) => n + f.size, 0))}
+                </span>
+              </div>
+              {!session && (
+                <div
+                  className="flex min-h-48 flex-col items-center justify-center rounded-lg border border-dashed border-violet-300 bg-violet-50/50 p-4 text-center transition-colors hover:border-violet-500 dark:border-violet-800 dark:bg-violet-950/20 [&>h3]:mb-1 [&>p]:mb-3 [&>p]:text-sm [&>p]:text-slate-500 dark:[&>p]:text-slate-400"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    select(e.dataTransfer.files);
+                  }}
+                >
+                  <div className="mb-3 flex size-12 -rotate-6 items-center justify-center rounded-xl bg-white shadow-sm dark:bg-slate-900 text-violet-600 dark:text-violet-400">
+                    <UploadCloud size={30} />
+                  </div>
+                  <h3 className="text-sm font-semibold">
+                    Drop your files here
+                  </h3>
+                  <p>Big ideas, little details. There’s room for both.</p>
+                  <button
+                    type="button"
+                    className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
+                    disabled={!caps.data}
+                    onClick={() => input.current.click()}
+                  >
+                    <Plus size={16} /> Browse files
+                  </button>
+                  <input
+                    hidden
+                    ref={input}
+                    type="file"
+                    multiple
+                    onChange={(e) => select(e.target.files)}
+                    aria-label="Choose files"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-2 focus:outline-offset-1 focus:outline-violet-500 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              )}
+              {!session &&
+                files.map((f, i) => (
+                  <div
+                    className="flex items-center gap-3 border-b border-slate-200 py-3 last:border-0 dark:border-slate-800"
+                    key={`${f.name}-${i}`}
+                  >
+                    <span className="flex shrink-0 rounded-lg p-2 bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400">
+                      <FileText size={18} />
+                    </span>
+                    <div className="min-w-0 flex-1 [&_strong]:block [&_strong]:text-sm [&_strong]:wrap-anywhere [&_small]:text-xs [&_small]:text-slate-500 dark:[&_small]:text-slate-400">
+                      <strong>{f.name}</strong>
+                      <small>{bytes(f.size)}</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
+                      aria-label={`Remove ${f.name}`}
+                      onClick={() => setFiles(files.filter((_, n) => n !== i))}
+                    >
+                      <Trash2 size={17} />
+                    </button>
+                  </div>
+                ))}
+              {uppy && <UploadProgress uppy={uppy} />}
+              <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                <Lock size={12} /> Files stay private until you share your link.
+              </p>
+            </div>
+            {session && (
+              <div className="my-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  onClick={() => uppy.pauseAll()}
+                >
+                  Pause uploads
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  onClick={() => uppy.resumeAll()}
+                >
+                  Resume uploads
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  onClick={() => uppy.retryAll()}
+                >
+                  Retry uploads
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-rose-700 text-white hover:bg-rose-800"
+                  onClick={cancel}
+                >
+                  Cancel transfer
+                </button>
+              </div>
+            )}
+            <div className="mt-3 flex items-start gap-2 text-xs leading-relaxed [&>svg]:shrink-0 [&>svg]:text-violet-500 [&_strong]:mb-0.5 [&_strong]:block [&_strong]:text-sm [&_strong]:text-slate-700 dark:[&_strong]:text-slate-200 text-slate-500 dark:text-slate-400">
+              <ShieldCheck size={20} />
+              <div>
+                <strong>A safe journey for your files</strong>Every file is
+                checked before it can be downloaded. Only people with your link
+                can access it.
+              </div>
+            </div>
+          </section>
+          <section className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <div className="mb-3 flex items-center justify-between gap-2 [&>h2]:mb-0 [&>h2]:text-sm">
+              <h2 className="mb-2 text-base font-semibold tracking-tight">
+                <span className="mr-2 inline-flex rounded-lg p-1.5 align-middle bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400">
+                  <SlidersHorizontal size={17} />
+                </span>
+                Transfer details
+              </h2>
+            </div>
+            <fieldset disabled={!!session || busy} className="border-0 m-0">
+              <label className="mb-3 block [&>span]:mb-1.5 [&>span]:block [&>span]:text-sm [&>span]:font-medium [&>small]:mt-1 [&>small]:block [&>small]:text-xs [&>small]:text-slate-500 dark:[&>small]:text-slate-400">
+                <span>
+                  Transfer title{" "}
+                  <b className="ml-1 font-normal text-slate-500 dark:text-slate-400">
+                    optional
+                  </b>
+                </span>
+                <input
+                  placeholder={
+                    files[0]
+                      ? Array.from(files[0].name).slice(0, 100).join("")
+                      : "Uses the first file name"
+                  }
+                  maxLength={100}
+                  aria-describedby="transfer-title-help"
+                  {...register("title")}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-2 focus:outline-offset-1 focus:outline-violet-500 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+                <small id="transfer-title-help">
+                  Leave blank to use the first file name. Maximum 100
+                  characters.
+                </small>
+                {errors.title && (
+                  <small role="alert">{errors.title.message}</small>
+                )}
+              </label>
+              <label className="mb-3 block [&>span]:mb-1.5 [&>span]:block [&>span]:text-sm [&>span]:font-medium [&>small]:mt-1 [&>small]:block [&>small]:text-xs [&>small]:text-slate-500 dark:[&>small]:text-slate-400">
+                <span>
+                  Message{" "}
+                  <b className="ml-1 font-normal text-slate-500 dark:text-slate-400">
+                    optional
+                  </b>
+                </span>
+                <textarea
+                  placeholder="Add a little context or a friendly hello…"
+                  {...register("message")}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-2 focus:outline-offset-1 focus:outline-violet-500 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 min-h-16 resize-y"
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="mb-3 block [&>span]:mb-1.5 [&>span]:block [&>span]:text-sm [&>span]:font-medium [&>small]:mt-1 [&>small]:block [&>small]:text-xs [&>small]:text-slate-500 dark:[&>small]:text-slate-400">
+                  <span>Expires after</span>
+                  <select
+                    {...register("days")}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-2 focus:outline-offset-1 focus:outline-violet-500 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 pr-8"
+                  >
+                    {[1, 3, 7, 14, 30].map((d) => (
+                      <option key={d} value={d}>
+                        {d} {d === 1 ? "day" : "days"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="mb-3 block [&>span]:mb-1.5 [&>span]:block [&>span]:text-sm [&>span]:font-medium [&>small]:mt-1 [&>small]:block [&>small]:text-xs [&>small]:text-slate-500 dark:[&>small]:text-slate-400">
+                  <span>Download limit</span>
+                  <select
+                    {...register("download_limit")}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-2 focus:outline-offset-1 focus:outline-violet-500 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 pr-8"
+                  >
+                    <option value="">Unlimited</option>
+                    {[1, 5, 10, 25, 100].map((n) => (
+                      <option value={n} key={n}>
+                        {n} downloads
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label className="mb-3 block [&>span]:mb-1.5 [&>span]:block [&>span]:text-sm [&>span]:font-medium [&>small]:mt-1 [&>small]:block [&>small]:text-xs [&>small]:text-slate-500 dark:[&>small]:text-slate-400">
+                <span>
+                  Password{" "}
+                  <b className="ml-1 font-normal text-slate-500 dark:text-slate-400">
+                    optional
+                  </b>
+                </span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Add an extra layer of privacy"
+                  {...register("password")}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-2 focus:outline-offset-1 focus:outline-violet-500 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+                {errors.password && (
+                  <small role="alert">{errors.password.message}</small>
+                )}
+              </label>
+              <label className="my-3 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                <input
+                  type="checkbox"
+                  {...register("notify")}
+                  className="size-4 shrink-0 accent-violet-600 dark:accent-violet-400"
+                />{" "}
+                Email me when a download is authorized{" "}
+                <span className="ml-1 font-normal text-slate-500 dark:text-slate-400">
+                  (accounts)
+                </span>
+              </label>
+              <button
+                className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600 w-full"
+                disabled={busy || !!session || !caps.data}
+                type="submit"
+              >
+                <Link2 size={17} />
+                {busy ? "Preparing your transfer…" : en.upload}
+              </button>
+            </fieldset>
+            <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400 text-center mt-3">
+              No account needed. Just a link to share.
+            </p>
+          </section>
+        </div>
+      </form>
+      <div className="my-5 grid gap-4 sm:grid-cols-3">
+        {[
+          [
+            Link2,
+            "One link. Endless possibilities.",
+            "Share with anyone, anywhere. No sign-up for your recipient.",
+          ],
+          [
+            ShieldCheck,
+            "Your files, your rules.",
+            "Add a password, set an expiry, and stay in control.",
+          ],
+          [
+            Clock,
+            "Made for real life.",
+            "Pause an upload and pick it up when you’re ready.",
+          ],
+        ].map(([Icon, title, text]) => (
+          <div
+            className="flex gap-2 [&>svg]:shrink-0 [&>svg]:text-violet-500 [&_h3]:mb-1 [&_h3]:text-sm [&_p]:text-xs [&_p]:leading-relaxed [&_p]:text-slate-500 dark:[&_p]:text-slate-400"
+            key={title}
+          >
+            <Icon size={21} />
+            <div>
+              <h3 className="text-sm font-semibold">{title}</h3>
+              <p>{text}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+      <section className="mt-5">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="mb-2 text-base font-semibold tracking-tight">
+            Your next great delivery
+          </h2>
+          <Link
+            href="/manage"
+            className="text-sm font-medium hover:underline text-violet-600 dark:text-violet-400"
+          >
+            Manage guest transfers
+          </Link>
+        </div>
+        <div className="rounded-xl p-4 text-center border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 [&>svg]:mx-auto [&>svg]:mb-2 [&>svg]:text-violet-400 [&>p]:my-1 [&>p]:text-sm [&>p]:text-slate-500 dark:[&>p]:text-slate-400">
+          <FolderOpen size={28} />
+          <h3 className="text-sm font-semibold">
+            Less friction. More sharing.
+          </h3>
+          <p>
+            Your transfers and files are always a click away in your workspace.
+          </p>
+        </div>
+      </section>
+    </>
+  );
+}
