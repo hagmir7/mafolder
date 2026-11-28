@@ -1,0 +1,52 @@
+<?php
+
+use App\Http\Controllers\AdminController as Admin;
+use App\Http\Controllers\AuthController as Auth;
+use App\Http\Controllers\ContactController;
+use App\Http\Controllers\PublicTransferController as PublicTransfer;
+use App\Http\Controllers\TransferController as Transfers;
+use App\Http\Middleware\SecurityHeaders;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('v1')->middleware(['web', SecurityHeaders::class])->group(function () {
+    Route::get('capabilities', [Transfers::class, 'capabilities']);
+    Route::post('contact', [ContactController::class, 'store'])->middleware('throttle:contact');
+    Route::post('auth/register', [Auth::class, 'register'])->middleware('throttle:register');
+    Route::post('auth/login', [Auth::class, 'login'])->middleware('throttle:login');
+    Route::post('auth/forgot-password', [Auth::class, 'forgot'])->middleware('throttle:reset');
+    Route::post('auth/reset-password', [Auth::class, 'reset'])->middleware('throttle:reset');
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::get('auth/me', [Auth::class, 'me']);
+        Route::post('auth/logout', [Auth::class, 'logout']);
+        Route::patch('auth/profile', [Auth::class, 'profile']);
+        Route::post('auth/verification-notification', [Auth::class, 'resend'])->middleware('throttle:reset');
+        Route::get('auth/verify/{id}/{hash}', [Auth::class, 'verify'])->middleware('signed')->name('verification.verify');
+        Route::get('transfers', [Transfers::class, 'index']);
+    });
+    Route::post('transfers', [Transfers::class, 'store'])->middleware('throttle:create');
+    Route::get('transfers/{transfer}', [Transfers::class, 'show']);
+    Route::patch('transfers/{transfer}', [Transfers::class, 'update']);
+    Route::delete('transfers/{transfer}', [Transfers::class, 'destroy']);
+    Route::get('transfers/{transfer}/activity', [Transfers::class, 'activity']);
+    Route::post('transfers/{transfer}/finalize', [Transfers::class, 'finalize']);
+    Route::post('transfers/{transfer}/files/{file}/{action}', [Transfers::class, 'upload'])->whereIn('action', ['init', 'sign', 'parts', 'complete', 'abort'])->middleware('throttle:sign');
+    Route::get('public/{token}', [PublicTransfer::class, 'show'])->middleware('throttle:public');
+    Route::post('public/{token}/unlock', [PublicTransfer::class, 'unlock'])->middleware('throttle:password');
+    Route::post('public/{token}/downloads/{target}', [PublicTransfer::class, 'download'])->middleware('throttle:download');
+    Route::post('public/{token}/previews/{file}', [PublicTransfer::class, 'preview'])->middleware('throttle:download');
+    Route::match(['get', 'post'], 'public/{token}/archive', [PublicTransfer::class, 'archive'])->middleware('throttle:download');
+    Route::post('public/{token}/reports', [PublicTransfer::class, 'report'])->middleware('throttle:report');
+    Route::prefix('admin')->middleware(['auth:sanctum', 'can:admin'])->group(function () {
+        Route::get('summary', [Admin::class, 'summary']);
+        Route::get('users', [Admin::class, 'users']);
+        Route::patch('users/{user}', [Admin::class, 'suspend']);
+        Route::get('transfers', [Admin::class, 'transfers']);
+        Route::post('transfers/{transfer}/revoke', [Admin::class, 'revoke']);
+        Route::get('reports', [Admin::class, 'reports']);
+        Route::get('messages', [Admin::class, 'messages']);
+        Route::post('messages/{message}/resolve', [Admin::class, 'resolveMessage']);
+        Route::delete('messages/{message}', [Admin::class, 'deleteMessage']);
+        Route::post('reports/{report}/resolve', [Admin::class, 'resolve']);
+        Route::get('audit', [Admin::class, 'auditLog']);
+    });
+});
