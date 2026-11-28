@@ -76,6 +76,38 @@ class SharingTest extends TestCase
         $this->assertArrayNotHasKey('management_hash', $d['data']);
     }
 
+    public function test_processing_lists_file_statuses_but_does_not_allow_downloads_or_previews(): void
+    {
+        $this->freezeTime();
+        $created = $this->create(['files' => [['name' => 'checked.txt', 'size' => 12], ['name' => 'pending.txt', 'size' => 20]]]);
+        $transfer = Transfer::findOrFail($created['data']['id']);
+        $transfer->update(['state' => 'processing', 'updated_at' => now()->subMinutes(2)]);
+        $transfer->files()->update(['state' => 'uploaded']);
+        $file = $transfer->files()->where('name', 'checked.txt')->firstOrFail();
+        $file->update(['state' => 'ready']);
+        $base = '/api/v1/public/'.$transfer->token;
+
+        $response = $this->getJson($base)->assertOk()->assertJsonPath('state', 'processing')->assertJsonPath('delayed', true)->assertJsonCount(2, 'data.files');
+
+        $this->assertArrayNotHasKey('object_key', $response->json('data.files.0'));
+        $this->assertArrayNotHasKey('management_hash', $response->json('data'));
+        $this->postJson($base.'/downloads/'.$file->id, ['idempotency_key' => (string) Str::uuid()])->assertGone();
+        $this->postJson($base.'/previews/'.$file->id)->assertGone();
+        $this->assertSame(0, $transfer->fresh()->download_count);
+    }
+
+    public function test_password_protects_filenames_while_checks_are_pending(): void
+    {
+        $created = $this->create(['password' => 'recipient-password']);
+        $transfer = Transfer::findOrFail($created['data']['id']);
+        $transfer->update(['state' => 'processing']);
+        $base = '/api/v1/public/'.$transfer->token;
+
+        $this->getJson($base)->assertStatus(423)->assertJsonMissingPath('data.files');
+        $this->postJson($base.'/unlock', ['password' => 'recipient-password'])->assertOk();
+        $this->getJson($base)->assertOk()->assertJsonPath('state', 'processing')->assertJsonPath('data.files.0.name', 'example.txt');
+    }
+
     public function test_account_owner_and_admin_authorization(): void
     {
         $owner = User::factory()->create();
@@ -253,6 +285,7 @@ class SharingTest extends TestCase
             $this->assertSame('offline', $e->getMessage());
         }
         $this->assertSame('processing', $t->fresh()->state);
+        $this->assertSame('scan_pending', $f->fresh()->state);
         $this->assertFalse($t->fresh()->available());
         (new ProcessTransfer($t->id))->failed(new \RuntimeException('offline'));
         $this->assertSame('failed', $t->fresh()->state);

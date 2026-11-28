@@ -35,7 +35,7 @@ for(const route of routes){
   if(action==='suspend')body=object({suspended:boolean},['suspended']);
   if(body)op.requestBody={required:true,content:json(body)};
   if(['show','finalize','update'].includes(action)&&!auth)op.responses['200'].content=json(object({data:ref('Transfer')}));
-  if(action==='show'&&path.includes('/public/'))op.responses['200'].content=json({oneOf:[object({data:ref('Transfer')}),object({state:string})]});
+  if(action==='show'&&path.includes('/public/')){op.responses['200'].content=json({anyOf:[object({data:ref('Transfer')},['data']),object({state:{type:'string',enum:['uploading','processing']},data:ref('Transfer'),delayed:boolean},['state','data','delayed'])]});op.description='Pending transfers expose filenames and per-file scan states only after password authorization. Download and preview authorization remains unavailable until all checks pass. delayed is true after 90 seconds of processing.';}
   if(action==='store'){op.responses['201']={description:'Created. Guest management credential is returned once.',content:json(object({data:ref('Transfer'),management_token:nullable(string)}))};delete op.responses['200'];}
   if(action==='register'||action==='report'){op.responses['201']=op.responses['200'];delete op.responses['200'];}
   if(path==='/api/v1/contact'){op.tags=['Contact'];op.responses['201']={description:'Received in the operator support inbox.',content:json(object({message:string},['message']))};}

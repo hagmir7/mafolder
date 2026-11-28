@@ -58,7 +58,14 @@ class ProcessTransfer implements ShouldQueue
                 if (filesize($temp) !== $f->verified_size) {
                     throw new \RuntimeException('Stored size changed.');
                 }
-                if (! $scanner->scan($temp)) {
+                try {
+                    $clean = $scanner->scan($temp);
+                } catch (\Throwable $error) {
+                    $f->update(['state' => 'scan_pending']);
+
+                    throw $error;
+                }
+                if (! $clean) {
                     $f->update(['state' => 'rejected']);
                     Transfer::whereKey($t->id)->where('state', 'processing')->update(['state' => 'failed']);
                     DeleteTransfer::dispatch($t->id);

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api, bytes } from "@/lib/api";
 import TransferShare from "@/components/TransferShare";
+import TransferProcessing from "@/components/TransferProcessing";
 export default function Page({ params }) {
   const { token } = use(params);
   const [password, setPassword] = useState(""),
@@ -29,7 +30,7 @@ export default function Page({ params }) {
     queryFn: () => api(`public/${token}`),
     retry: false,
     refetchInterval: (q) =>
-      ["processing", "uploading"].includes(q.state.data?.state) ? 4000 : false,
+      [410, 423].includes(q.state.error?.status) ? false : ["processing", "uploading"].includes(q.state.data?.state) ? 4000 : false,
   });
   const archive = useQuery({
     queryKey: ["archive", token],
@@ -150,21 +151,10 @@ export default function Page({ params }) {
         </form>
       </section>
     );
-  const state = transfer.data?.state || transfer.error?.data?.state;
+  const state = transfer.error?.data?.state || transfer.data?.state;
   if (["processing", "uploading"].includes(state))
     return (
-      <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 text-center [&>svg]:mx-auto [&>svg]:mb-3 [&>svg]:text-violet-500 [&>input]:my-3">
-        <ShieldCheck size={46} />
-        <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
-          {state === "processing"
-            ? "A quick check before delivery."
-            : "The sender is still uploading."}
-        </h1>
-        <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-          Files are unavailable until all security checks pass. This page
-          updates automatically.
-        </p>
-      </div>
+      <TransferProcessing state={state} transfer={transfer.data?.data} delayed={transfer.data?.delayed} />
     );
   if (transfer.error)
     return (

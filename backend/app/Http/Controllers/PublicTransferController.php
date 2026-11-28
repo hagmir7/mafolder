@@ -22,6 +22,11 @@ class PublicTransferController extends Controller
     private function access(Request $r, Transfer $t): void
     {
         abort_unless($t->available(), 410, 'Transfer unavailable or still processing.');
+        $this->passwordAccess($r, $t);
+    }
+
+    private function passwordAccess(Request $r, Transfer $t): void
+    {
         if ($t->password) {
             $grant = $r->session()->get('transfer.'.$t->id);
             abort_unless($grant && $grant['until'] > time() && hash_equals($grant['version'], hash('sha256', $t->password)), 423, 'Password required.');
@@ -35,7 +40,9 @@ class PublicTransferController extends Controller
             return response()->json(['state' => $t->expires_at->isPast() ? 'expired' : $t->state], 410);
         }
         if ($t->state !== 'ready') {
-            return ['state' => $t->state];
+            $this->passwordAccess($r, $t);
+
+            return ['state' => $t->state, 'data' => new TransferResource($t->load('files')), 'delayed' => $t->state === 'processing' && $t->updated_at->lt(now()->subSeconds(90))];
         }
         $this->access($r, $t);
 
@@ -46,7 +53,7 @@ class PublicTransferController extends Controller
     {
         $d = $r->validate(['password' => 'required|string|max:128']);
         $t = $this->find($token);
-        abort_unless($t->available(), 410);
+        abort_unless(in_array($t->state, ['uploading', 'processing', 'ready']) && $t->expires_at->isFuture(), 410);
         abort_unless($t->password && Hash::check($d['password'], $t->password), 422, 'Incorrect password.');
         $r->session()->put('transfer.'.$t->id, ['until' => time() + 900, 'version' => hash('sha256', $t->password)]);
 

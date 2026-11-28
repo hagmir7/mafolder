@@ -3065,7 +3065,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "type": "object",
                       "properties": {
@@ -3073,16 +3073,32 @@
                           "$ref": "#/components/schemas/Transfer"
                         }
                       },
-                      "required": []
+                      "required": [
+                        "data"
+                      ]
                     },
                     {
                       "type": "object",
                       "properties": {
                         "state": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "uploading",
+                            "processing"
+                          ]
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/Transfer"
+                        },
+                        "delayed": {
+                          "type": "boolean"
                         }
                       },
-                      "required": []
+                      "required": [
+                        "state",
+                        "data",
+                        "delayed"
+                      ]
                     }
                   ]
                 }
@@ -3185,7 +3201,8 @@
             "session": []
           },
           {}
-        ]
+        ],
+        "description": "Pending transfers expose filenames and per-file scan states only after password authorization. Download and preview authorization remains unavailable until all checks pass. delayed is true after 90 seconds of processing."
       }
     },
     "/api/v1/public/{token}/archive": {
