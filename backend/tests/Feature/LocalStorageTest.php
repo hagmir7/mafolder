@@ -9,6 +9,7 @@ use App\Jobs\ProcessTransfer;
 use App\Jobs\ReconcileStorage;
 use App\Models\Transfer;
 use App\Models\TransferFile;
+use App\Services\DisabledScanner;
 use App\Services\ObjectStorage;
 use App\Services\Scanner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,7 +29,7 @@ class LocalStorageTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['filesystems.default' => 'local', 'filesystems.disks.s3.region' => null, 'filesystems.disks.s3.key' => null, 'filesystems.disks.s3.secret' => null]);
+        config(['filesystems.default' => 'local', 'sharing.malware_scanning_enabled' => true, 'filesystems.disks.s3.region' => null, 'filesystems.disks.s3.key' => null, 'filesystems.disks.s3.secret' => null]);
         Storage::fake('local', ['throw' => true]);
         Queue::fake();
     }
@@ -259,5 +260,54 @@ class LocalStorageTest extends TestCase
         $this->assertSame([], Storage::disk('local')->allFiles());
         $this->assertDatabaseHas('storage_reservations', ['transfer_id' => $file->transfer_id, 'state' => 'released']);
         Queue::assertPushed(DeleteTransfer::class);
+    }
+
+    public function test_disabled_scanning_makes_upload_ready_immediately_without_calling_a_scanner(): void
+    {
+        config(['sharing.malware_scanning_enabled' => false]);
+        Queue::fake()->except([ProcessTransfer::class]);
+        $scanner = $this->mock(Scanner::class);
+        $scanner->shouldNotReceive('scan');
+        [$created, $file] = $this->uploaded(['password' => 'recipient-password', 'download_limit' => 1]);
+
+        $this->postJson('/api/v1/transfers/'.$file->transfer_id.'/finalize')->assertOk()->assertJsonPath('data.state', 'ready')->assertJsonPath('data.files.0.malware_scanned', false);
+
+        $base = '/api/v1/public/'.$created['data']['token'];
+        $this->getJson($base)->assertStatus(423);
+        $this->postJson($base.'/unlock', ['password' => 'recipient-password'])->assertOk();
+        $this->getJson($base)->assertOk()->assertJsonPath('data.malware_scanning_enabled', false);
+        $url = $this->postJson($base.'/downloads/'.$file->id, ['idempotency_key' => (string) Str::uuid()])->assertOk()->json('url');
+        $this->get($url)->assertOk()->assertDownload('hello.txt');
+        $this->postJson($base.'/downloads/'.$file->id, ['idempotency_key' => (string) Str::uuid()])->assertGone();
+        $this->assertSame(self::CONTENT, Storage::disk('local')->get($file->fresh()->object_key));
+        Queue::assertPushed(GeneratePreview::class);
+    }
+
+    public function test_pending_scan_can_be_resumed_without_scanning_and_revoked_files_stay_revoked(): void
+    {
+        config(['sharing.malware_scanning_enabled' => false]);
+        Queue::fake()->except([ProcessTransfer::class]);
+        $this->mock(Scanner::class)->shouldNotReceive('scan');
+        [, $file] = $this->uploaded();
+        $file->transfer->update(['state' => 'processing']);
+        $file->update(['state' => 'scan_pending']);
+        [, $revoked] = $this->uploaded();
+        $revoked->transfer->update(['state' => 'revoked']);
+
+        $this->artisan('sharing:resume-processing')->assertSuccessful();
+
+        $this->assertSame('ready', $file->transfer->fresh()->state);
+        $this->assertFalse($file->fresh()->malware_scanned);
+        $this->assertSame('revoked', $revoked->transfer->fresh()->state);
+        Queue::assertPushed(GeneratePreview::class);
+    }
+
+    public function test_scanner_check_makes_no_connection_when_scanning_is_disabled(): void
+    {
+        config(['sharing.malware_scanning_enabled' => false]);
+
+        $this->artisan('sharing:scanner-check')->expectsOutput('Malware scanning is disabled. No scanner connection was attempted.')->assertSuccessful();
+
+        $this->assertInstanceOf(DisabledScanner::class, app(Scanner::class));
     }
 }

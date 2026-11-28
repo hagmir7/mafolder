@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\DeleteTransfer;
+use App\Jobs\ProcessTransfer;
 use App\Jobs\ReconcileStorage;
 use App\Models\Transfer;
 use App\Models\TransferFile;
@@ -86,6 +87,11 @@ Artisan::command('sharing:storage-init', function () {
     $this->info('Private bucket CORS and lifecycle configured. No public ACL was granted.');
 });
 Artisan::command('sharing:scanner-check', function () {
+    if (! config('sharing.malware_scanning_enabled')) {
+        $this->info('Malware scanning is disabled. No scanner connection was attempted.');
+
+        return;
+    }
     $scanner = app(ClamAvScanner::class);
     $path = tempnam(sys_get_temp_dir(), 'scanner-check');
     try {
@@ -101,4 +107,31 @@ Artisan::command('sharing:scanner-check', function () {
     } finally {
         @unlink($path);
     }
+});
+
+Artisan::command('sharing:resume-processing', function () {
+    if (config('sharing.malware_scanning_enabled')) {
+        $this->error('This command is only for preparing pending uploads when malware scanning is disabled.');
+
+        return 1;
+    }
+    $failures = 0;
+    Transfer::where('state', 'processing')->where('expires_at', '>', now())->chunkById(50, function ($transfers) use (&$failures) {
+        foreach ($transfers as $transfer) {
+            try {
+                ProcessTransfer::dispatchSync($transfer->id);
+                if ($transfer->fresh()->state !== 'ready') {
+                    $failures++;
+                    $this->warn('Transfer '.$transfer->id.' is still processing. Let the previous worker stop, then run this command again.');
+                }
+            } catch (Throwable $error) {
+                $failures++;
+                report($error);
+                $this->error('Could not prepare transfer '.$transfer->id.'. See the application log.');
+            }
+        }
+    });
+    $this->info('Preparation run finished without malware scanning.');
+
+    return $failures ? 1 : 0;
 });

@@ -24,6 +24,7 @@ class TransferController extends Controller
             'max_files' => config($r->user() ? 'sharing.user_files' : 'sharing.guest_files'), 'max_file_bytes' => config('sharing.file_bytes'),
             'quota_bytes' => config('sharing.quota_bytes'), 'default_days' => $r->user() ? 7 : 1, 'max_days' => 30,
             'chunk_bytes' => config('sharing.chunk_bytes'), 'multipart_threshold' => config('sharing.multipart_threshold'),
+            'malware_scanning_enabled' => config('sharing.malware_scanning_enabled'),
             'unit' => 'GiB = 1,073,741,824 bytes', 'archive_max_bytes' => config('sharing.archive_bytes')];
     }
 
@@ -139,12 +140,16 @@ class TransferController extends Controller
         DB::transaction(function () use ($transfer) {
             $t = Transfer::whereKey($transfer->id)->lockForUpdate()->first();
             if (in_array($t->state, ['processing', 'ready'])) {
+                if ($t->state === 'processing' && ! config('sharing.malware_scanning_enabled')) {
+                    DB::afterCommit(fn () => ProcessTransfer::dispatchSync($t->id));
+                }
+
                 return;
             }
             abort_unless($t->state === 'uploading' && $t->expires_at->isFuture() && $t->upload_deadline->isFuture(), 409);
             abort_if($t->files()->where('state', '!=', 'uploaded')->exists(), 422, 'All files must finish uploading.');
             $t->update(['state' => 'processing']);
-            DB::afterCommit(fn () => ProcessTransfer::dispatch($t->id));
+            DB::afterCommit(fn () => config('sharing.malware_scanning_enabled') ? ProcessTransfer::dispatch($t->id) : ProcessTransfer::dispatchSync($t->id));
         }, 3);
 
         return new TransferResource($transfer->fresh()->load('files'));

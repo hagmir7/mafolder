@@ -27,7 +27,7 @@ class SharingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['filesystems.default' => 's3']);
+        config(['filesystems.default' => 's3', 'sharing.malware_scanning_enabled' => true]);
         Queue::fake();
         Notification::fake();
     }
@@ -247,6 +247,7 @@ class SharingTest extends TestCase
         (new ProcessTransfer($t->id))->handle($scanner, new ObjectStorage);
         $this->assertSame('ready', $t->fresh()->state);
         $this->assertSame('text/plain', $f->fresh()->mime);
+        $this->assertTrue($f->fresh()->malware_scanned);
         $this->assertDatabaseHas('storage_reservations', ['transfer_id' => $t->id, 'state' => 'committed']);
     }
 

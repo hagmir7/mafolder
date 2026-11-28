@@ -6,7 +6,6 @@ import {
   FileText,
   Download,
   Lock,
-  ShieldCheck,
   Eye,
   Archive,
   Flag,
@@ -372,10 +371,11 @@ export default function Page({ params }) {
         </form>
       )}
       <div className="mt-3 flex items-start gap-2 text-xs leading-relaxed [&>svg]:shrink-0 [&>svg]:text-violet-500 [&_strong]:mb-0.5 [&_strong]:block [&_strong]:text-sm [&_strong]:text-slate-700 dark:[&_strong]:text-slate-200 text-slate-500 dark:text-slate-400">
-        <ShieldCheck size={20} />
+        <FileText size={20} />
         <div>
-          <strong>Checked before sharing</strong>Files are scanned before
-          becoming available. Download only files you expect and trust.
+          <strong>{t.files.every((file) => file.malware_scanned === true) ? "Malware checks completed" : "Not verified as malware-free"}</strong>
+          {t.files.every((file) => file.malware_scanned === true) ? "Scanning cannot guarantee safety. " : "Files may be unscanned and can contain harmful content. "}
+          Download only files you expect and trust.
         </div>
       </div>
     </>

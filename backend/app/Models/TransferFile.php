@@ -13,6 +13,11 @@ class TransferFile extends Model
 
     protected $hidden = ['object_key', 'preview_key'];
 
+    protected function casts(): array
+    {
+        return ['malware_scanned' => 'boolean'];
+    }
+
     public function transfer()
     {
         return $this->belongsTo(Transfer::class);

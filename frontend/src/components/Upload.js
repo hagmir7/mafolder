@@ -97,7 +97,7 @@ export default function Upload() {
     }
     if (combined.some((f) => f.size > (caps.data?.max_file_bytes || 0))) {
       setError(
-        `Each file must be at most ${bytes(caps.data.max_file_bytes)} with the configured scanner.`,
+        `Each file must be at most ${bytes(caps.data.max_file_bytes)}.`,
       );
       return;
     }
@@ -334,8 +334,7 @@ export default function Upload() {
           Ready to share a little something?
         </h1>
         <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-          Your link is ready. Downloads open after the required security checks
-          pass.
+          Your link is ready. Files become downloadable after upload preparation finishes.
         </p>
         <div className="text-left">
           <TransferShare token={success.data.token} />
@@ -538,9 +537,8 @@ export default function Upload() {
             <div className="mt-3 flex items-start gap-2 text-xs leading-relaxed [&>svg]:shrink-0 [&>svg]:text-violet-500 [&_strong]:mb-0.5 [&_strong]:block [&_strong]:text-sm [&_strong]:text-slate-700 dark:[&_strong]:text-slate-200 text-slate-500 dark:text-slate-400">
               <ShieldCheck size={20} />
               <div>
-                <strong>A safe journey for your files</strong>Every file is
-                checked before it can be downloaded. Only people with your link
-                can access it.
+                <strong>Share with care</strong>Files may be unscanned. Share only
+                files you have permission to send, and keep your link private.
               </div>
             </div>
           </section>

@@ -3202,7 +3202,7 @@
           },
           {}
         ],
-        "description": "Pending transfers expose filenames and per-file scan states only after password authorization. Download and preview authorization remains unavailable until all checks pass. delayed is true after 90 seconds of processing."
+        "description": "Pending transfers expose filenames and preparation states only after password authorization. Downloads open after preparation. Malware scanning is optional and disabled by default; malware_scanned records true only when a file actually passed a scan. delayed is true after 90 seconds of processing."
       }
     },
     "/api/v1/public/{token}/archive": {
@@ -5756,10 +5756,19 @@
                 },
                 "preview": {
                   "type": "boolean"
+                },
+                "malware_scanned": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
                 }
               },
               "required": []
             }
+          },
+          "malware_scanning_enabled": {
+            "type": "boolean"
           }
         },
         "required": []

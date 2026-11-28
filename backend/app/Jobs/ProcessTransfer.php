@@ -43,39 +43,48 @@ class ProcessTransfer implements ShouldQueue
             if ($f->state === 'ready') {
                 continue;
             }
-            $f->update(['state' => 'scanning']);
-            $temp = tempnam(sys_get_temp_dir(), 'scan-');
+            $scanning = config('sharing.malware_scanning_enabled');
+            $f->update(['state' => $scanning ? 'scanning' : 'preparing']);
+            $local = $storage->local();
+            $temp = $local ? $storage->disk()->path($f->object_key) : tempnam(sys_get_temp_dir(), 'prepare-');
             try {
-                abort_if($f->verified_size > config('sharing.temp_bytes') || disk_free_space(sys_get_temp_dir()) < $f->verified_size + 104857600, 507);
-                $in = $storage->disk()->readStream($f->object_key);
-                $out = fopen($temp, 'wb');
-                try {
-                    stream_copy_to_stream($in, $out);
-                } finally {
-                    fclose($in);
-                    fclose($out);
+                if (! $local) {
+                    abort_if($f->verified_size > config('sharing.temp_bytes') || disk_free_space(sys_get_temp_dir()) < $f->verified_size + 104857600, 507);
+                    $in = $storage->disk()->readStream($f->object_key);
+                    $out = fopen($temp, 'wb');
+                    try {
+                        stream_copy_to_stream($in, $out);
+                    } finally {
+                        fclose($in);
+                        fclose($out);
+                    }
                 }
+                clearstatcache(true, $temp);
                 if (filesize($temp) !== $f->verified_size) {
                     throw new \RuntimeException('Stored size changed.');
                 }
-                try {
-                    $clean = $scanner->scan($temp);
-                } catch (\Throwable $error) {
-                    $f->update(['state' => 'scan_pending']);
+                if ($scanning) {
+                    try {
+                        $clean = $scanner->scan($temp);
+                    } catch (\Throwable $error) {
+                        $f->update(['state' => 'scan_pending']);
 
-                    throw $error;
-                }
-                if (! $clean) {
-                    $f->update(['state' => 'rejected']);
-                    Transfer::whereKey($t->id)->where('state', 'processing')->update(['state' => 'failed']);
-                    DeleteTransfer::dispatch($t->id);
+                        throw $error;
+                    }
+                    if (! $clean) {
+                        $f->update(['state' => 'rejected']);
+                        Transfer::whereKey($t->id)->where('state', 'processing')->update(['state' => 'failed']);
+                        DeleteTransfer::dispatch($t->id);
 
-                    return;
+                        return;
+                    }
                 }
                 $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($temp);
-                $f->update(['mime' => $mime, 'state' => 'ready']);
+                $f->update(['mime' => $mime, 'state' => 'ready', 'malware_scanned' => $scanning]);
             } finally {
-                @unlink($temp);
+                if (! $local) {
+                    @unlink($temp);
+                }
             }
         }
         DB::transaction(function () use ($t) {

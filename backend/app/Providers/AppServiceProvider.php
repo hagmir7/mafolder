@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Transfer;
 use App\Policies\TransferPolicy;
 use App\Services\ClamAvScanner;
+use App\Services\DisabledScanner;
 use App\Services\Scanner;
 use App\Services\TestScanner;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -20,7 +21,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(Scanner::class, $this->app->environment('testing') && config('sharing.test_scanner_mode') ? TestScanner::class : ClamAvScanner::class);
+        $this->app->bind(Scanner::class, function ($app): Scanner {
+            if (! config('sharing.malware_scanning_enabled')) {
+                return new DisabledScanner;
+            }
+
+            return $app->environment('testing') && config('sharing.test_scanner_mode') ? new TestScanner : new ClamAvScanner;
+        });
     }
 
     /**

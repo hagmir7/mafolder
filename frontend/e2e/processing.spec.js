@@ -10,7 +10,7 @@ test("processing lists files with locked downloads and refreshes when checks fin
   await page.route("**/api/v1/public/processing-preview", (route) => route.fulfill({
     json: {
       ...(finished ? {} : { state: "processing", delayed: true }),
-      data: { token: "processing-preview", title: "Preparing project files", state: finished ? "ready" : "processing", expires_at: new Date(Date.now() + 86400000).toISOString(), download_count: 0, download_limit: null, files: finished ? files.map((file) => ({ ...file, state: "ready" })) : files },
+      data: { token: "processing-preview", title: "Preparing project files", malware_scanning_enabled: true, state: finished ? "ready" : "processing", expires_at: new Date(Date.now() + 86400000).toISOString(), download_count: 0, download_limit: null, files: finished ? files.map((file) => ({ ...file, state: "ready" })) : files },
     },
   }));
   await page.goto("/t/processing-preview");
@@ -39,4 +39,17 @@ test("a blocked transfer replaces the processing list even when old metadata is 
   blocked = true;
   await expect(page.getByRole("heading", { name: "This delivery is unavailable." })).toBeVisible({ timeout: 10000 });
   await expect(page.getByRole("list", { name: "Files being prepared" })).toHaveCount(0);
+});
+
+test("disabled scanning uses preparation labels and never claims malware checks passed", async ({ page }) => {
+  await page.route("**/api/v1/public/unscanned-preview", (route) => route.fulfill({ json: {
+    state: "processing", delayed: true,
+    data: { title: "Preparing unscanned files", malware_scanning_enabled: false, files: [{ id: "one", name: "example.txt", size: 12, state: "ready", malware_scanned: false }] },
+  } }));
+  await page.goto("/t/unscanned-preview");
+  await expect(page.getByRole("heading", { name: "Preparing unscanned files" })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Files prepared" })).toHaveAttribute("value", "1");
+  await expect(page.getByText("Malware scanning is disabled.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Security check passed", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("Prepared · Not scanned", { exact: false })).toBeVisible();
 });

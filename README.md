@@ -4,7 +4,7 @@ Private file sharing and a transfer-based file manager, built with Laravel 13 (P
 
 ## Local setup
 
-Requirements: Docker Engine with Compose v2, at least 4 GiB available for ClamAV, storage for your transfers, and temporary disk sufficient for your configured archive budget. No paid services are required. Do not expose this development stack to the internet.
+Requirements for the optional Docker setup: Docker Engine with Compose v2, storage for your transfers, and temporary disk sufficient for your configured archive budget. ClamAV is optional and requires additional memory if enabled. No paid services are required. Do not expose this development stack to the internet.
 
 1. Copy root `.env.example` to `.env`, and `backend/.env.example` to `backend/.env`. Replace the four root development credential values with independently generated values. There is no seeded administrator or fixed admin password.
 2. Add `127.0.0.1 storage.localhost` to the host machine's hosts file if your resolver does not resolve `.localhost` names. Both the browser and backend must reach the **same signed hostname**. Compose supplies container-side host resolution.
@@ -26,7 +26,7 @@ Requirements: Docker Engine with Compose v2, at least 4 GiB available for ClamAV
    docker compose exec backend php artisan sharing:create-admin
    ```
 
-Open http://localhost:3000. The API is http://localhost:8000; development mail is at http://localhost:8025. ClamAV may take several minutes to download signatures. Transfers remain processing while the scanner is unavailable, then fail closed after bounded retries. Inspect `docker compose logs worker clamav` and `php artisan queue:failed` if a transfer fails. Correct the problem and create a new transfer rather than bypassing a scan.
+Open http://localhost:3000. The API is http://localhost:8000; development mail is at http://localhost:8025. Malware scanning is disabled by default (`MALWARE_SCANNING_ENABLED=false`): files become downloadable after upload preparation, without contacting ClamAV. The service records them as unscanned. If scanning is explicitly enabled, scanner failures keep transfers unavailable until the bounded retry process finishes.
 
 The default storage service is SeaweedFS 4.55, using its private, credentialed S3 endpoint. Production may use Amazon S3 or another verified compatible service. MinIO community downloads are no longer available from the vendor, so they are not a default dependency. Storage configuration is applied through the S3 SDK command above.
 
@@ -52,11 +52,11 @@ TEMP_MAX_BYTES=536870912
 
 Run `php artisan sharing:storage-init`, `php artisan config:cache`, and `php artisan queue:restart` after deployment. Schedule `php artisan schedule:run` every minute. Queue processing can use a provider-supported worker or a cron command protected by `flock`, for example `flock -n /home/USERNAME/parcel-worker.lock /PATH/TO/PHP84 /home/USERNAME/parcel/backend/artisan queue:work --stop-when-empty --max-time=240 --timeout=240 --tries=4`. The maximum time is checked between jobs; confirm the hosting runtime limits. The PHP web server must permit the 8 MiB PUT bodies, and the upload and assembly requests must fit its timeout budget. No Docker or Redis service is required for these settings.
 
-A real reachable ClamAV service is still required in production. Confirm availability with the provider and run `php artisan sharing:scanner-check`; a hosting antivirus dashboard alone does not establish compatibility. Never enable the testing scanner on a public deployment. Without successful scanning, transfers remain unavailable and eventually fail closed.
+ClamAV is not required when `MALWARE_SCANNING_ENABLED=false`. Preparation runs immediately after upload rather than waiting for a scanning worker. Run `php artisan sharing:resume-processing` after deployment to prepare existing unexpired uploads stuck in processing. Failed, revoked, deleted, and expired transfers are not revived. Previews, ZIP archives, notifications, and deletion still use the queue. Existing scan results are nullable: older files are not retrospectively labeled as clean. Without scanning, there is no automatic malware detection or malware-based deletion. Abuse reports and administrator revocation remain available.
 
 Build the Next.js frontend on the hosting platform with `NEXT_PUBLIC_API_URL` and `SITE_URL` set to the public HTTPS origins. Copy `.next/static` into `.next/standalone/.next/static` and `public` into `.next/standalone/public` if present. Set cPanel's application startup file to the included `frontend/server.js`, then restart the application. Application source should live outside the domain document root; the API domain must point only to `backend/public`.
 
-Use PHP 8.4 with PDO MySQL/SQLite, fileinfo, mbstring, GD, ZIP, intl, curl, and OpenSSL; Composer 2; Node 22; MySQL 8.4; Redis; S3-compatible storage; SMTP; and ClamAV. Copy env examples, configure reachable service hosts, then:
+Use PHP 8.4 with PDO MySQL/SQLite, fileinfo, mbstring, GD, ZIP, intl, curl, and OpenSSL; Composer 2; Node 22; MySQL 8.4; and SMTP. Redis, S3-compatible storage, and ClamAV are optional according to the chosen configuration. Copy env examples, configure reachable service hosts, then:
 
 ```sh
 cd backend
@@ -97,10 +97,10 @@ After public launch, verify site ownership in Google Search Console and submit y
 ## Product behavior
 
 - Guests: 2 GiB / 20 files / 1-day default expiration. Accounts: 10 GiB / 100 files / 7-day default expiration and 20 GiB storage quota. Maximum configurable retention in the UI is 30 days. `/api/v1/capabilities` supplies actual configured limits.
-- ClamAV has a documented per-file scanning ceiling around 2 GB. This setup enforces **1,900 MiB per file** (1,992,294,400 bytes) before issuing upload URLs. Transfer totals remain 2 / 10 GiB. Raise `SCANNER_MAX_FILE_BYTES` only with a replacement scanner verified for that capacity. 1 GiB = 1,073,741,824 bytes; 1 MiB = 1,048,576 bytes.
+- The default per-file size ceiling remains **1,900 MiB** (1,992,294,400 bytes), configured by the legacy `SCANNER_MAX_FILE_BYTES` setting even when malware scanning is disabled. Transfer totals remain 2 / 10 GiB. Set smaller limits for shared hosting. If scanning is enabled, keep files within the scanner's verified capacity. 1 GiB = 1,073,741,824 bytes; 1 MiB = 1,048,576 bytes.
 - Files upload directly to private storage; multipart begins at 32 MiB, with 16 MiB parts and three concurrent requests. Uppy displays progress, speed and estimated time. Pause/resume/retry/cancel are available. Refresh recovery asks for the original files and verifies name, size, modification time, and first/last 64 KiB SHA-256 samples; it is an identity safeguard, not a full-file integrity hash. Completed parts are reconciled with storage.
 - A guest receives a separate 256-bit management credential. Only its SHA-256 hash is stored in the database. The browser stores the credential separately from the public link. Save the transfer ID and key securely: losing both browser storage and your copy means losing management access. Never put this key in a URL or analytics.
-- Files remain inaccessible until every file passes required checks. Rejected or permanently failed scans fail the entire transfer and queue deletion. Create a replacement transfer after correcting the rejected file. Scanner outages retry at 30, 120 and 600 seconds; exhausted attempts fail closed.
+- With malware scanning disabled, files become downloadable after upload preparation without malware verification. With scanning explicitly enabled, rejected or permanently failed scans fail the entire transfer and queue deletion. Scanner outages retry at 30, 120 and 600 seconds; exhausted attempts fail closed.
 - Account overview and My files show real, paginated transfer data, search and status filters. Files belong to immutable transfers; rename/settings/revoke/delete act on their transfer. There is no folder hierarchy, independent file moving, or editing of an uploaded file set.
 - Password grants are session-bound, transfer-scoped, expire in 15 minutes, and invalidate when the password changes. Public metadata is withheld until authorization.
 - One new file or ZIP download authorization consumes one count. Previews and ZIP preparation do not. A UUID idempotency key lets retries within the authorization lifetime reuse the count. A download count means a URL was authorized, not that every byte was delivered.
@@ -118,13 +118,13 @@ cd ../frontend
 npm test
 npm run build
 npx playwright test e2e/interface.spec.js e2e/csrf.spec.js
-# Full workflows require working API, S3, worker and ClamAV (or the test-only scanner):
+# Full workflows require working API, selected storage and a worker for ZIP/previews:
 npx playwright test e2e/sharing.spec.js
 ```
 
 Playwright uses installed Chrome by default; use `E2E_BROWSER_CHANNEL=msedge` for Edge or install a supported browser. Set `E2E_BASE_URL` if the frontend is elsewhere. The expired-transfer scenario requires `E2E_EXPIRED_TOKEN` pointing to an expired fixture in your isolated test database. These are real browser workflows with real storage, not route-mocked successes.
 
-For controlled automated scans, run the API **and worker** with `APP_ENV=testing` and `TEST_SCANNER_MODE=clean`, `reject`, or `outage`. This explicit fixture is never selected in `local` or `production`, where ClamAV remains mandatory. Do not use testing mode on a public instance. The scanner interface is also replaced directly by test doubles in feature tests.
+For controlled automated scans, explicitly enable `MALWARE_SCANNING_ENABLED=true` and run the API **and worker** with `APP_ENV=testing` and `TEST_SCANNER_MODE=clean`, `reject`, or `outage`. This explicit fixture is never selected in `local` or `production`. Do not use testing mode on a public instance. The scanner interface is also replaced directly by test doubles in feature tests. Tests for disabled scanning assert the scanner is never called.
 
 The real MySQL race harness refuses to run unless the configured database ends in `_test` or `_race`. It **recreates that database's tables**. Create a disposable database, configure DB environment values, then run:
 

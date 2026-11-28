@@ -76,6 +76,23 @@ async function ready(page) {
     page.getByRole("button", { name: "Download", exact: true }).first(),
   ).toBeVisible({ timeout: 120000 });
 }
+
+test("disabled scanning releases uploads immediately and labels them as unscanned", async ({ page }) => {
+  const capabilities = await page.request.get("http://localhost:8000/api/v1/capabilities");
+  test.skip((await capabilities.json()).malware_scanning_enabled !== false, "This scenario requires disabled malware scanning.");
+  const finalizing = page.waitForResponse((response) => response.request().method() === "POST" && /\/transfers\/[^/]+\/finalize$/.test(new URL(response.url()).pathname));
+  await create(page);
+  const result = await (await finalizing).json();
+  expect(result.data.state).toBe("ready");
+  expect(result.data.files[0].malware_scanned).toBe(false);
+  await recipient(page);
+  await ready(page);
+  await expect(page.getByText("Not verified as malware-free", { exact: true })).toBeVisible();
+  await expect(page.getByText("Malware checks completed", { exact: true })).toHaveCount(0);
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  expect((await downloading).suggestedFilename()).toBe("hello.txt");
+});
 test("guest upload, separate management, share and storage download", async ({
   page,
 }) => {

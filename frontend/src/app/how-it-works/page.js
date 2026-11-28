@@ -23,7 +23,7 @@ const steps = [
   ],
   [
     "Copy the link and send it to your recipient",
-    "Your share link becomes available after upload. Files remain unavailable to recipients until the required checks pass. Anyone with the link can access an available transfer, subject to its password, expiration, and download limit.",
+    "Your share link becomes available after upload preparation finishes. Files may be downloadable without malware scanning. Anyone with the link can access an available transfer, subject to its password, expiration, and download limit.",
   ],
   [
     "Preview or download the files",
@@ -49,7 +49,7 @@ const answers = [
   ],
   [
     "Are files end-to-end encrypted?",
-    "No. The server can read files to scan them and generate previews and ZIP archives. Files are stored privately. Production installations need HTTPS and storage encryption. Read the security page for the full access and preview model.",
+    "No. The server can read files to identify their type and generate previews and ZIP archives. Files are stored privately. Production installations need HTTPS and storage encryption. Read the security page for the full access and preview model.",
   ],
 ];
 

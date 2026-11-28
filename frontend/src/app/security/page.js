@@ -23,12 +23,13 @@ export default function Page() {
       </p>
       <div className="my-4 border-t border-slate-200 dark:border-slate-800" />
       <h2 className="mb-2 text-base font-semibold tracking-tight">
-        Checks before delivery
+        File preparation and malware scanning
       </h2>
       <p>
-        Files remain unavailable until required malware checks succeed. Scanning
-        reduces risk but cannot guarantee that a file is harmless. Open only
-        files you expect and trust.
+        Upload preparation verifies stored file sizes and identifies file types.
+        Malware scanning is disabled by default. Files can become downloadable
+        without a malware check and may contain harmful content. Open only files
+        you expect and trust, and use antivirus protection on your own device.
       </p>
       <h2 className="mb-2 text-base font-semibold tracking-tight">
         Passwords and management keys
@@ -53,7 +54,7 @@ export default function Page() {
       </h2>
       <p>
         This service is not end-to-end encrypted: the server can read files to
-        scan them and generate previews. Production operators must configure
+        identify their type and generate previews. Production operators must configure
         HTTPS and storage encryption. Image previews are re-encoded. Other
         supported media opens on an isolated storage origin. HTML and SVG are
         downloads only.

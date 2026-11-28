@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'malware_scanning_enabled' => (bool) env('MALWARE_SCANNING_ENABLED', false),
     'test_scanner_mode' => env('TEST_SCANNER_MODE'),
     'frontend' => env('FRONTEND_URL', 'http://localhost:3000'),
     'guest_bytes' => (int) env('GUEST_TRANSFER_BYTES', 2 * 1024 ** 3),
