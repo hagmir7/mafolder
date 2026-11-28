@@ -20,14 +20,22 @@ class ReconcileStorage implements ShouldQueue
 
     public function handle(ObjectStorage $storage): void
     {
-        if (! in_array($this->prefix, ['sealed/', 'previews/', 'archives/'])) {
+        if (! in_array($this->prefix, ['sealed/', 'previews/', 'archives/']) && ! ($storage->local() && $this->prefix === 'staging/')) {
             throw new \LogicException('Invalid reconciliation namespace.');
         }
-        $args = ['Bucket' => config('filesystems.disks.s3.bucket'), 'Prefix' => $this->prefix, 'MaxKeys' => 1000];
-        if ($this->cursor) {
-            $args['ContinuationToken'] = $this->cursor;
+        if ($storage->local()) {
+            $keys = $storage->disk()->files($this->prefix);
+            sort($keys, SORT_STRING);
+            $keys = array_values(array_filter($keys, fn ($key) => $this->cursor === null || strcmp($key, $this->cursor) > 0));
+            $batch = array_slice($keys, 0, 1000);
+            $page = ['Contents' => array_map(fn ($key) => ['Key' => $key, 'LastModified' => Carbon::createFromTimestamp($storage->disk()->lastModified($key))], $batch), 'IsTruncated' => count($keys) > 1000, 'NextContinuationToken' => end($batch) ?: null];
+        } else {
+            $args = ['Bucket' => config('filesystems.disks.s3.bucket'), 'Prefix' => $this->prefix, 'MaxKeys' => 1000];
+            if ($this->cursor) {
+                $args['ContinuationToken'] = $this->cursor;
+            }
+            $page = $storage->client()->listObjectsV2($args);
         }
-        $page = $storage->client()->listObjectsV2($args);
         $candidates = [];
         foreach ($page['Contents'] ?? [] as $object) {
             if (Carbon::parse($object['LastModified'])->lt(now()->subDays(2))) {

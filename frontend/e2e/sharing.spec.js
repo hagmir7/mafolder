@@ -280,13 +280,18 @@ test("registered sender can rename and revoke own transfer", async ({
 test("interrupted multipart upload resumes after original-file reselection", async ({
   page,
 }) => {
+  const partNumber = (address) => {
+    const url = new URL(address);
+    const local = url.pathname.match(/\/api\/v1\/storage\/uploads\/[^/]+\/(\d+)$/);
+    return local ? Number(local[1]) : url.port === "9000" ? Number(url.searchParams.get("partNumber")) : 0;
+  };
   let completedFirst = false,
     resuming = false,
     repeatedFirst = 0;
   page.on("response", (r) => {
     if (
-      r.url().includes(":9000/") &&
-      new URL(r.url()).searchParams.get("partNumber") === "1" &&
+      r.request().method() === "PUT" &&
+      partNumber(r.url()) === 1 &&
       r.status() === 200
     )
       completedFirst = true;
@@ -294,14 +299,14 @@ test("interrupted multipart upload resumes after original-file reselection", asy
   page.on("request", (r) => {
     if (
       resuming &&
-      r.url().includes(":9000/") &&
-      new URL(r.url()).searchParams.get("partNumber") === "1"
+      r.method() === "PUT" &&
+      partNumber(r.url()) === 1
     )
       repeatedFirst++;
   });
-  await page.route(/:9000\/.*partNumber=/, async (route) => {
+  await page.route((url) => partNumber(url.href) > 0, async (route) => {
     if (
-      Number(new URL(route.request().url()).searchParams.get("partNumber")) > 1
+      partNumber(route.request().url()) > 1
     )
       await route.abort("internetdisconnected");
     else await route.continue();

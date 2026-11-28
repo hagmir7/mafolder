@@ -32,6 +32,30 @@ The default storage service is SeaweedFS 4.55, using its private, credentialed S
 
 ## Native development
 
+For a cPanel installation without S3 or Docker, use `FILESYSTEM_DISK=local`. Uploads use expiring signed PUT URLs and resumable 8 MiB parts stored under `backend/storage/app/private`. Completed files are sealed before scanning; downloads and re-encoded image previews require separate expiring signed URLs. Local PDF/audio/video inline previews are disabled; these files remain downloadable. Do not create a public storage symlink. Choose one storage driver per installation; changing drivers does not migrate existing transfers.
+
+Start shared-hosting deployments with conservative limits and increase them only after checking the provider's disk, request, and process limits. For example, in the backend environment:
+
+```dotenv
+FILESYSTEM_DISK=local
+QUEUE_CONNECTION=database
+CACHE_STORE=database
+SESSION_DRIVER=database
+DB_QUEUE_RETRY_AFTER=350
+SHARING_JOB_TIMEOUT=240
+GUEST_TRANSFER_BYTES=104857600
+USER_TRANSFER_BYTES=104857600
+SCANNER_MAX_FILE_BYTES=104857600
+ARCHIVE_MAX_BYTES=104857600
+TEMP_MAX_BYTES=536870912
+```
+
+Run `php artisan sharing:storage-init`, `php artisan config:cache`, and `php artisan queue:restart` after deployment. Schedule `php artisan schedule:run` every minute. Queue processing can use a provider-supported worker or a cron command protected by `flock`, for example `flock -n /home/USERNAME/parcel-worker.lock /PATH/TO/PHP84 /home/USERNAME/parcel/backend/artisan queue:work --stop-when-empty --max-time=240 --timeout=240 --tries=4`. The maximum time is checked between jobs; confirm the hosting runtime limits. The PHP web server must permit the 8 MiB PUT bodies, and the upload and assembly requests must fit its timeout budget. No Docker or Redis service is required for these settings.
+
+A real reachable ClamAV service is still required in production. Confirm availability with the provider and run `php artisan sharing:scanner-check`; a hosting antivirus dashboard alone does not establish compatibility. Never enable the testing scanner on a public deployment. Without successful scanning, transfers remain unavailable and eventually fail closed.
+
+Build the Next.js frontend on the hosting platform with `NEXT_PUBLIC_API_URL` and `SITE_URL` set to the public HTTPS origins. Copy `.next/static` into `.next/standalone/.next/static` and `public` into `.next/standalone/public` if present. Set cPanel's application startup file to the included `frontend/server.js`, then restart the application. Application source should live outside the domain document root; the API domain must point only to `backend/public`.
+
 Use PHP 8.4 with PDO MySQL/SQLite, fileinfo, mbstring, GD, ZIP, intl, curl, and OpenSSL; Composer 2; Node 22; MySQL 8.4; Redis; S3-compatible storage; SMTP; and ClamAV. Copy env examples, configure reachable service hosts, then:
 
 ```sh

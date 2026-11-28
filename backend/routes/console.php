@@ -3,6 +3,7 @@
 use App\Jobs\DeleteTransfer;
 use App\Jobs\ReconcileStorage;
 use App\Models\Transfer;
+use App\Models\TransferFile;
 use App\Models\User;
 use App\Services\ClamAvScanner;
 use App\Services\ObjectStorage;
@@ -27,6 +28,15 @@ Artisan::command('sharing:cleanup', function () {
     Transfer::whereIn('state', ['deleted', 'revoked', 'expired', 'failed'])->whereHas('files', fn ($q) => $q->where('state', '!=', 'deleted'))->chunkById(100, fn ($rows) => $rows->each(fn ($t) => DeleteTransfer::dispatch($t->id)));
     DB::table('download_authorizations')->where('created_at', '<', now()->subDays(config('sharing.event_days')))->delete();
     DB::table('contact_messages')->where('created_at', '<', now()->subDays(90))->delete();
+    $storage = app(ObjectStorage::class);
+    if ($storage->local()) {
+        foreach ($storage->disk()->directories('chunks') as $directory) {
+            $file = TransferFile::with('upload')->find(basename($directory));
+            if ($file?->upload?->state === 'complete') {
+                $storage->disk()->deleteDirectory($directory);
+            }
+        }
+    }
     $this->info('Cleanup queued.');
 });
 Artisan::command('sharing:create-admin', function () {
@@ -40,7 +50,8 @@ Artisan::command('sharing:create-admin', function () {
 });
 Schedule::command('sharing:cleanup')->everyFiveMinutes()->withoutOverlapping();
 Artisan::command('sharing:reconcile', function () {
-    foreach (['sealed/', 'previews/', 'archives/'] as $prefix) {
+    $prefixes = app(ObjectStorage::class)->local() ? ['sealed/', 'previews/', 'archives/', 'staging/'] : ['sealed/', 'previews/', 'archives/'];
+    foreach ($prefixes as $prefix) {
         ReconcileStorage::dispatch($prefix);
     }$this->info('Orphan reconciliation queued (48-hour minimum age).');
 });
@@ -48,6 +59,14 @@ Schedule::command('sharing:reconcile')->daily()->withoutOverlapping();
 
 Artisan::command('sharing:storage-init', function () {
     $storage = app(ObjectStorage::class);
+    if ($storage->local()) {
+        foreach (['chunks', 'staging', 'sealed', 'previews', 'archives'] as $directory) {
+            $storage->disk()->makeDirectory($directory);
+        }
+        $this->info('Private local storage initialized. No public storage link is needed.');
+
+        return;
+    }
     $client = $storage->client();
     $bucket = config('filesystems.disks.s3.bucket');
     try {

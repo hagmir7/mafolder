@@ -1,0 +1,263 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\BuildArchive;
+use App\Jobs\DeleteTransfer;
+use App\Jobs\GeneratePreview;
+use App\Jobs\ProcessTransfer;
+use App\Jobs\ReconcileStorage;
+use App\Models\Transfer;
+use App\Models\TransferFile;
+use App\Services\ObjectStorage;
+use App\Services\Scanner;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
+use Tests\TestCase;
+
+class LocalStorageTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const CONTENT = 'A local file.';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['filesystems.default' => 'local', 'filesystems.disks.s3.region' => null, 'filesystems.disks.s3.key' => null, 'filesystems.disks.s3.secret' => null]);
+        Storage::fake('local', ['throw' => true]);
+        Queue::fake();
+    }
+
+    private function create(string $content = self::CONTENT, array $settings = []): array
+    {
+        $created = $this->postJson('/api/v1/transfers', $settings + ['files' => [['name' => 'hello.txt', 'size' => strlen($content)]]])->assertCreated()->json();
+        $file = Transfer::findOrFail($created['data']['id'])->files()->firstOrFail();
+        $this->withHeader('X-Management-Token', $created['management_token']);
+
+        return [$created, $file, '/api/v1/transfers/'.$file->transfer_id.'/files/'.$file->id];
+    }
+
+    private function putPart(string $url, string $content)
+    {
+        return $this->call('PUT', $url, [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ORIGIN' => config('sharing.frontend')], $content);
+    }
+
+    private function uploaded(array $settings = []): array
+    {
+        [$created, $file, $base] = $this->create(settings: $settings);
+        $url = $this->postJson($base.'/init')->assertOk()->json('url');
+        $this->putPart($url, self::CONTENT)->assertOk();
+        $this->postJson($base.'/complete')->assertOk()->assertJsonPath('complete', true);
+
+        return [$created, $file->fresh(), $base, $url];
+    }
+
+    private function scan(TransferFile $file, bool $clean): void
+    {
+        $file->transfer->update(['state' => 'processing']);
+        $scanner = \Mockery::mock(Scanner::class);
+        $scanner->shouldReceive('scan')->once()->andReturn($clean);
+        (new ProcessTransfer($file->transfer_id))->handle($scanner, new ObjectStorage);
+    }
+
+    public function test_local_upload_works_without_s3_and_sealed_files_cannot_be_overwritten(): void
+    {
+        [$created, $file, $base, $url] = $this->uploaded();
+
+        $this->assertSame(self::CONTENT, Storage::disk('local')->get($file->object_key));
+        $this->assertStringStartsWith('sealed/', $file->object_key);
+        $this->assertDatabaseHas('upload_sessions', ['transfer_file_id' => $file->id, 'state' => 'complete']);
+        $this->postJson($base.'/complete')->assertOk()->assertJsonPath('complete', true);
+        $this->putPart($url, str_repeat('x', strlen(self::CONTENT)))->assertConflict();
+        $this->assertSame(self::CONTENT, Storage::disk('local')->get($file->object_key));
+        $this->postJson('/api/v1/transfers/'.$file->transfer_id.'/finalize')->assertOk()->assertJsonPath('data.state', 'processing');
+        Queue::assertPushed(ProcessTransfer::class, fn ($job) => $job->transferId === $created['data']['id']);
+        $this->assertSame([], Storage::disk('local')->files('chunks/'.$file->id));
+    }
+
+    public function test_signed_upload_rejects_missing_changed_and_expired_signatures(): void
+    {
+        $this->freezeTime();
+        [, $file, $base] = $this->create();
+        $url = $this->postJson($base.'/init')->assertOk()->json('url');
+
+        $this->putPart(strtok($url, '?'), self::CONTENT)->assertForbidden();
+        $this->putPart(str_replace('/1?', '/2?', $url), self::CONTENT)->assertForbidden();
+        $this->travel(3)->minutes();
+        $this->putPart($url, self::CONTENT)->assertForbidden();
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    #[TestWith(['short'])]
+    #[TestWith(['An upload that is too long'])]
+    public function test_wrong_part_sizes_return_422_without_saving(string $content): void
+    {
+        [, $file, $base] = $this->create();
+        $url = $this->postJson($base.'/init')->assertOk()->json('url');
+
+        $this->putPart($url, $content)->assertUnprocessable();
+
+        $this->assertSame([], Storage::disk('local')->allFiles());
+        $this->postJson($base.'/complete')->assertUnprocessable();
+        $this->assertDatabaseHas('transfer_files', ['id' => $file->id, 'state' => 'uploading']);
+    }
+
+    public function test_multipart_upload_can_resume_replace_a_part_and_complete_in_order(): void
+    {
+        config(['sharing.multipart_threshold' => 8, 'sharing.chunk_bytes' => 8]);
+        [, $file, $base] = $this->create('abcdefghijklmnopq');
+        $this->postJson($base.'/init')->assertOk()->assertJsonPath('key', $file->id);
+        $first = $this->postJson($base.'/sign', ['partNumber' => 1])->assertOk()->json('url');
+        $last = $this->postJson($base.'/sign', ['partNumber' => 3])->assertOk()->json('url');
+
+        $this->putPart($last, 'q')->assertOk()->assertHeader('Access-Control-Expose-Headers', 'ETag');
+        $this->postJson($base.'/complete')->assertUnprocessable();
+        $this->putPart($first, 'XXXXXXXX')->assertOk();
+        $this->postJson($base.'/parts')->assertOk()->assertJsonPath('0.PartNumber', 1)->assertJsonPath('1.PartNumber', 3);
+        $this->putPart($first, 'abcdefgh')->assertOk();
+        $second = $this->postJson($base.'/sign', ['partNumber' => 2])->assertOk()->json('url');
+        $this->putPart($second, 'ijklmnop')->assertOk();
+        $this->postJson($base.'/sign', ['partNumber' => 4])->assertUnprocessable();
+        $this->postJson($base.'/complete')->assertOk();
+
+        $this->assertSame('abcdefghijklmnopq', Storage::disk('local')->get($file->fresh()->object_key));
+    }
+
+    public function test_unauthorized_user_cannot_initialize_or_sign_local_uploads(): void
+    {
+        [, $file, $base] = $this->create();
+        $this->withHeader('X-Management-Token', 'incorrect');
+
+        $this->postJson($base.'/init')->assertForbidden();
+        $this->postJson($base.'/sign', ['partNumber' => 1])->assertForbidden();
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_revoking_a_transfer_closes_previously_signed_uploads(): void
+    {
+        [, $file, $base] = $this->create();
+        $url = $this->postJson($base.'/init')->assertOk()->json('url');
+        $this->deleteJson('/api/v1/transfers/'.$file->transfer_id)->assertNoContent();
+
+        $this->putPart($url, self::CONTENT)->assertConflict();
+
+        $this->assertSame([], Storage::disk('local')->allFiles());
+        Queue::assertPushed(DeleteTransfer::class);
+    }
+
+    public function test_downloads_require_password_and_authorization_and_expire(): void
+    {
+        $this->freezeTime();
+        [$created, $file] = $this->uploaded(['password' => 'recipient-password', 'download_limit' => 1]);
+        $this->scan($file, true);
+        $base = '/api/v1/public/'.$created['data']['token'];
+        $request = ['idempotency_key' => (string) Str::uuid()];
+        $this->postJson($base.'/downloads/'.$file->id, $request)->assertStatus(423);
+        $this->postJson($base.'/unlock', ['password' => 'recipient-password'])->assertOk();
+
+        $url = $this->postJson($base.'/downloads/'.$file->id, $request)->assertOk()->json('url');
+        $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/octet-stream')->assertDownload('hello.txt');
+        $this->get(strtok($url, '?'))->assertForbidden();
+        $this->get($url.'&name=changed.txt')->assertForbidden();
+        $this->postJson($base.'/downloads/'.$file->id, ['idempotency_key' => (string) Str::uuid()])->assertGone();
+        $this->assertSame(1, $file->transfer->fresh()->download_count);
+        $this->travel(3)->minutes();
+        $this->get($url)->assertForbidden();
+        Queue::assertPushed(GeneratePreview::class);
+    }
+
+    public function test_local_zip_generation_and_deletion_use_private_storage(): void
+    {
+        [, $file] = $this->uploaded();
+        $this->scan($file, true);
+        $archiveId = (string) Str::uuid();
+        DB::table('archives')->insert(['id' => $archiveId, 'transfer_id' => $file->transfer_id, 'state' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
+
+        (new BuildArchive($file->transfer_id))->handle(new ObjectStorage);
+
+        $key = 'archives/'.$file->transfer_id.'.zip';
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open(Storage::disk('local')->path($key)));
+        $this->assertSame(self::CONTENT, $zip->getFromName('hello.txt'));
+        $zip->close();
+        $file->transfer->update(['state' => 'revoked']);
+        (new DeleteTransfer($file->transfer_id))->handle(new ObjectStorage);
+        Storage::disk('local')->assertMissing([$file->object_key, $key]);
+        $this->assertDatabaseHas('storage_reservations', ['transfer_id' => $file->transfer_id, 'state' => 'released']);
+    }
+
+    public function test_malware_rejection_keeps_local_files_unavailable(): void
+    {
+        [$created, $file] = $this->uploaded();
+
+        $this->scan($file, false);
+
+        $this->getJson('/api/v1/public/'.$created['data']['token'])->assertGone();
+        $this->assertDatabaseHas('transfer_files', ['id' => $file->id, 'state' => 'rejected']);
+        Queue::assertPushed(DeleteTransfer::class);
+    }
+
+    public function test_local_reconciliation_removes_old_orphans_but_keeps_live_files(): void
+    {
+        $this->freezeTime();
+        [, $file] = $this->uploaded();
+        $disk = Storage::disk('local');
+        $orphan = 'sealed/'.str_repeat('f', 64);
+        $disk->put($orphan, 'orphan');
+        touch($disk->path($orphan), now()->subDays(3)->timestamp);
+        touch($disk->path($file->object_key), now()->subDays(3)->timestamp);
+
+        (new ReconcileStorage('sealed/'))->handle(new ObjectStorage);
+
+        $disk->assertMissing($orphan);
+        $disk->assertExists($file->object_key);
+    }
+
+    public function test_local_storage_initialization_does_not_require_s3_configuration(): void
+    {
+        $this->artisan('sharing:storage-init')->assertSuccessful();
+
+        $this->assertDirectoryExists(Storage::disk('local')->path('sealed'));
+    }
+
+    public function test_local_image_preview_is_reencoded_and_served_only_by_signed_url(): void
+    {
+        $image = imagecreatetruecolor(2, 2);
+        ob_start();
+        imagepng($image);
+        $png = ob_get_clean();
+        imagedestroy($image);
+        [$created, $file, $base] = $this->create($png);
+        $url = $this->postJson($base.'/init')->assertOk()->json('url');
+        $this->putPart($url, $png)->assertOk();
+        $this->postJson($base.'/complete')->assertOk();
+        $this->scan($file->fresh(), true);
+
+        (new GeneratePreview($file->id))->handle(new ObjectStorage);
+
+        $url = $this->postJson('/api/v1/public/'.$created['data']['token'].'/previews/'.$file->id)->assertOk()->assertJsonPath('mime', 'image/png')->json('url');
+        $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->get(strtok($url, '?'))->assertForbidden();
+        $this->assertNotNull($file->fresh()->preview_key);
+        Queue::assertPushed(GeneratePreview::class);
+    }
+
+    public function test_cleanup_removes_local_parts_after_aborted_upload(): void
+    {
+        [, $file, $base] = $this->create();
+        $url = $this->postJson($base.'/init')->assertOk()->json('url');
+        $this->putPart($url, self::CONTENT)->assertOk();
+
+        $this->postJson($base.'/abort')->assertOk();
+        (new DeleteTransfer($file->transfer_id))->handle(new ObjectStorage);
+
+        $this->assertSame([], Storage::disk('local')->allFiles());
+        $this->assertDatabaseHas('storage_reservations', ['transfer_id' => $file->transfer_id, 'state' => 'released']);
+        Queue::assertPushed(DeleteTransfer::class);
+    }
+}

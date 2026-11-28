@@ -18,6 +18,7 @@ class MultipartUploadTest extends TestCase
     public function test_completes_all_uploaded_parts_and_duplicate_request_does_not_complete_again(): void
     {
         $this->freezeTime();
+        config(['filesystems.default' => 's3', 'sharing.chunk_bytes' => 16 * 1024 ** 2, 'sharing.multipart_threshold' => 32 * 1024 ** 2]);
         $created = $this->postJson('/api/v1/transfers', ['title' => 'Multipart delivery', 'files' => [['name' => 'large.bin', 'size' => 50331648]]])->assertCreated()->json();
         $file = Transfer::findOrFail($created['data']['id'])->files()->firstOrFail();
         $file->upload->update(['multipart_id' => 'provider-upload', 'state' => 'uploading']);

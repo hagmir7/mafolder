@@ -18,6 +18,9 @@ class UploadService
             $t = $file->transfer()->lockForUpdate()->firstOrFail();
             abort_unless($t->state === 'uploading' && $t->upload_deadline->isFuture() && $t->expires_at->isFuture(), 409, 'Upload is closed.');
             $s = $file->upload()->lockForUpdate()->firstOrFail();
+            if (config('filesystems.default') === 'local') {
+                return app(LocalUploads::class)->operate($file, $s, $action, $data);
+            }
             $args = $this->storage->args($file->object_key);
             if ($s->state === 'complete') {
                 return ['complete' => true];

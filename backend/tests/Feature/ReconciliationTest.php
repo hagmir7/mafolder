@@ -17,6 +17,12 @@ class ReconciliationTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['filesystems.default' => 's3']);
+    }
+
     public function test_preserves_archive_destination_during_generation_before_key_is_saved(): void
     {
         $this->freezeTime();
@@ -28,6 +34,7 @@ class ReconciliationTest extends TestCase
         $client = \Mockery::mock(S3Client::class);
         $client->shouldReceive('listObjectsV2')->once()->andReturn(['Contents' => [['Key' => $key, 'LastModified' => now()->subDays(3)]], 'IsTruncated' => false]);
         $storage = \Mockery::mock(ObjectStorage::class);
+        $storage->shouldReceive('local')->andReturn(false);
         $storage->shouldReceive('client')->andReturn($client);
 
         (new ReconcileStorage('archives/'))->handle($storage);
@@ -50,6 +57,7 @@ class ReconciliationTest extends TestCase
             ['Key' => 'sealed/keep', 'LastModified' => now()->subDays(3)], ['Key' => 'sealed/old-orphan', 'LastModified' => now()->subDays(3)], ['Key' => 'sealed/recent-orphan', 'LastModified' => now()->subHour()],
         ], 'IsTruncated' => true, 'NextContinuationToken' => 'next-page']);
         $storage = \Mockery::mock(ObjectStorage::class);
+        $storage->shouldReceive('local')->andReturn(false);
         $storage->shouldReceive('client')->andReturn($client);
         $storage->shouldReceive('disk')->andReturn($disk);
         (new ReconcileStorage('sealed/'))->handle($storage);

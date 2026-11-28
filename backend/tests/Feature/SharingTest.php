@@ -27,6 +27,7 @@ class SharingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['filesystems.default' => 's3']);
         Queue::fake();
         Notification::fake();
     }

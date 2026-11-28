@@ -3,10 +3,16 @@
 use App\Http\Controllers\AdminController as Admin;
 use App\Http\Controllers\AuthController as Auth;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\LocalStorageController;
 use App\Http\Controllers\PublicTransferController as PublicTransfer;
 use App\Http\Controllers\TransferController as Transfers;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('v1/storage')->middleware([SecurityHeaders::class, 'signed:relative'])->group(function () {
+    Route::put('uploads/{file}/{part}', [LocalStorageController::class, 'upload'])->whereUuid('file')->whereNumber('part')->middleware('throttle:sign')->name('local.upload');
+    Route::get('download', [LocalStorageController::class, 'download'])->name('local.download');
+});
 
 Route::prefix('v1')->middleware(['web', SecurityHeaders::class])->group(function () {
     Route::get('capabilities', [Transfers::class, 'capabilities']);

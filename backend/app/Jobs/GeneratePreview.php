@@ -27,7 +27,7 @@ class GeneratePreview implements ShouldQueue
     {
         $id = TransferFile::find($this->fileId)?->transfer_id ?? $this->fileId;
 
-        return [(new WithoutOverlapping('objects:'.$id))->shared()->expireAfter(7300)];
+        return [(new WithoutOverlapping('objects:'.$id))->shared()->expireAfter(max(300, config('sharing.job_timeout')) + 100)];
     }
 
     public function handle(ObjectStorage $storage): void

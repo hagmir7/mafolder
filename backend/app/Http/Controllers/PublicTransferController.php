@@ -71,6 +71,7 @@ class PublicTransferController extends Controller
         if ($f->preview_key) {
             return ['url' => $storage->download($f->preview_key, 'preview.png', true, 'image/png'), 'mime' => 'image/png'];
         }
+        abort_if($storage->local(), 415, 'Only image previews are available with local storage. Download this file to open it.');
         abort_unless(in_array($f->mime, ['application/pdf', 'audio/mpeg', 'audio/ogg', 'audio/wav', 'video/mp4', 'video/webm']), 415, 'Preview unavailable.');
         // Original media is opened only on an isolated storage origin, never framed by the application.
         $url = $storage->download($f->object_key, $f->name, true, $f->mime);

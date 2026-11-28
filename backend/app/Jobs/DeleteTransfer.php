@@ -18,7 +18,10 @@ class DeleteTransfer implements ShouldQueue
 
     public int $timeout = 7200;
 
-    public function __construct(public string $transferId) {}
+    public function __construct(public string $transferId)
+    {
+        $this->timeout = config('sharing.job_timeout');
+    }
 
     public function retryUntil(): \DateTime
     {
@@ -32,7 +35,7 @@ class DeleteTransfer implements ShouldQueue
 
     public function middleware(): array
     {
-        return [(new WithoutOverlapping('objects:'.$this->transferId))->shared()->expireAfter(7300)];
+        return [(new WithoutOverlapping('objects:'.$this->transferId))->shared()->expireAfter(config('sharing.job_timeout') + 100)];
     }
 
     public function handle(ObjectStorage $storage): void
@@ -42,7 +45,7 @@ class DeleteTransfer implements ShouldQueue
             return;
         }
         foreach ($t->files as $f) {
-            if ($f->upload?->multipart_id && $f->upload->state !== 'complete') {
+            if (! $storage->local() && $f->upload?->multipart_id && $f->upload->state !== 'complete') {
                 try {
                     $storage->client()->abortMultipartUpload($storage->args($f->object_key) + ['UploadId' => $f->upload->multipart_id]);
                 } catch (S3Exception $e) {
@@ -52,6 +55,12 @@ class DeleteTransfer implements ShouldQueue
                 }
             }
             $storage->disk()->delete(array_filter([$f->object_key, $f->preview_key, 'previews/'.$f->id.'.png']));
+            if ($storage->local()) {
+                $storage->disk()->deleteDirectory('chunks/'.$f->id);
+                if (str_starts_with($f->object_key, 'staging/')) {
+                    $storage->disk()->delete('sealed/'.hash('sha256', $f->object_key));
+                }
+            }
             $f->update(['state' => 'deleted']);
             $f->upload?->update(['state' => 'aborted']);
         }

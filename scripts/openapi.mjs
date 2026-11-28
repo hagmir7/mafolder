@@ -41,6 +41,14 @@ for(const route of routes){
   if(path==='/api/v1/contact'){op.tags=['Contact'];op.responses['201']={description:'Received in the operator support inbox.',content:json(object({message:string},['message']))};}
   if(action==='messages'){op.parameters.push({name:'page',in:'query',schema:{type:'integer',minimum:1}},{name:'q',in:'query',schema:{type:'string',maxLength:100}});}
   if(['logout','destroy'].includes(action)){op.responses['204']={description:'Completed, no response body'};delete op.responses['200'];}
+  if(path.startsWith('/api/v1/storage/')){
+    op.tags=['Private local storage'];op.security=[];op.parameters=op.parameters.filter(p=>p.name!=='X-XSRF-TOKEN');
+    op.parameters.push({name:'expires',in:'query',required:true,schema:integer},{name:'signature',in:'query',required:true,schema:string});
+    op.description='Expiring signed capability issued by an authorized application endpoint. Does not use session cookies or CSRF headers. Never accepts an unsigned request.';
+    delete op.requestBody;
+    if(method==='PUT'){op.requestBody={required:true,content:{'application/octet-stream':{schema:{type:'string',format:'binary'}}}};op.responses['200']={description:'Exact-size part saved privately.',headers:{ETag:{schema:string}}};}
+    else{op.responses['200']={description:'Private file bytes. Authorization and download counts are checked before this URL is issued.',content:{'application/octet-stream':{schema:{type:'string',format:'binary'}},'image/png':{schema:{type:'string',format:'binary'}}}};for(const name of ['key','name','inline','mime'])op.parameters.push({name,in:'query',required:true,schema:string});}
+  }
   paths[path][method.toLowerCase()]=op;
  }
 }

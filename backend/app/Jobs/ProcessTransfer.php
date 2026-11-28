@@ -18,7 +18,10 @@ class ProcessTransfer implements ShouldQueue
 
     public int $timeout = 7200;
 
-    public function __construct(public string $transferId) {}
+    public function __construct(public string $transferId)
+    {
+        $this->timeout = config('sharing.job_timeout');
+    }
 
     public function backoff(): array
     {
@@ -27,7 +30,7 @@ class ProcessTransfer implements ShouldQueue
 
     public function middleware(): array
     {
-        return [(new WithoutOverlapping('objects:'.$this->transferId))->shared()->expireAfter(7300)];
+        return [(new WithoutOverlapping('objects:'.$this->transferId))->shared()->expireAfter(config('sharing.job_timeout') + 100)];
     }
 
     public function handle(Scanner $scanner, ObjectStorage $storage): void

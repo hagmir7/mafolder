@@ -4,9 +4,22 @@ namespace App\Services;
 
 use Aws\S3\S3Client;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 
 class ObjectStorage
 {
+    public function local(): bool
+    {
+        return config('filesystems.default') === 'local';
+    }
+
+    public function temporaryLocalUrl(string $route, array $parameters): string
+    {
+        $path = URL::temporarySignedRoute($route, now()->addSeconds(config('sharing.url_seconds')), $parameters, absolute: false);
+
+        return rtrim(config('app.url'), '/').$path;
+    }
+
     public function client(): S3Client
     {
         $c = config('filesystems.disks.s3');
@@ -30,6 +43,9 @@ class ObjectStorage
 
     public function metadata(string $key): array
     {
+        if ($this->local()) {
+            return ['size' => $this->disk()->size($key), 'etag' => hash_file('sha256', $this->disk()->path($key))];
+        }
         $r = $this->client()->headObject($this->args($key));
 
         return ['size' => (int) $r['ContentLength'], 'etag' => $r['ETag']];
@@ -38,6 +54,11 @@ class ObjectStorage
     public function seal(string $key, array $metadata): string
     {
         $sealed = 'sealed/'.hash('sha256', $key);
+        if ($this->local()) {
+            $this->disk()->move($key, $sealed);
+
+            return $sealed;
+        }
         $copy = [
             'CopySource' => config('filesystems.disks.s3.bucket').'/'.str_replace('%2F', '/', rawurlencode($key)),
             'CopySourceIfMatch' => $metadata['etag'],
@@ -69,6 +90,11 @@ class ObjectStorage
 
     public function download(string $key, string $name, bool $inline = false, ?string $mime = null): string
     {
+        if ($this->local()) {
+            abort_unless($this->disk()->exists($key), 404, 'File unavailable.');
+
+            return $this->temporaryLocalUrl('local.download', ['key' => $key, 'name' => $name, 'inline' => $inline ? 1 : 0, 'mime' => $mime ?? 'application/octet-stream']);
+        }
         $fallback = preg_replace('/[^a-zA-Z0-9._-]/', '_', $name);
 
         return $this->signed('GetObject', $this->args($key) + [
@@ -80,6 +106,6 @@ class ObjectStorage
 
     public function disk()
     {
-        return Storage::disk('s3');
+        return Storage::disk($this->local() ? 'local' : 's3');
     }
 }
