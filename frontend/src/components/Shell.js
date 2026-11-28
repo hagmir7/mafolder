@@ -22,7 +22,7 @@ export default function Shell({ children }) {
   const [dark, setDark] = useState(false);
   const me = useQuery({
     queryKey: ["me"],
-    queryFn: () => api("auth/me"),
+    queryFn: ({ signal }) => api("auth/me", { signal }),
     retry: false,
   });
   useEffect(() => {

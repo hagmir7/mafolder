@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -13,6 +14,7 @@ const titles = {
   reset: "A fresh start.",
 };
 export default function AuthForm({ mode }) {
+  const queryClient = useQueryClient();
   const [error, setError] = useState(""),
     [message, setMessage] = useState("");
   const schema = z.object({
@@ -44,6 +46,7 @@ export default function AuthForm({ mode }) {
   });
   async function submit(values) {
     setError("");
+    let credentialsAccepted = false;
     try {
       const params = new URLSearchParams(location.search);
       const endpoint = {
@@ -52,6 +55,9 @@ export default function AuthForm({ mode }) {
         forgot: "forgot-password",
         reset: "reset-password",
       }[mode];
+      if (["login", "register"].includes(mode)) {
+        await queryClient.cancelQueries({ queryKey: ["me"] });
+      }
       const result = await api(`auth/${endpoint}`, {
         method: "POST",
         body: {
@@ -60,10 +66,22 @@ export default function AuthForm({ mode }) {
           token: params.get("token"),
         },
       });
-      if (["login", "register"].includes(mode)) location.href = "/dashboard";
-      else setMessage(result.message);
+      if (["login", "register"].includes(mode)) {
+        if (!result?.user?.id) {
+          throw new Error("The sign-in response could not be verified. Please try again or contact support.");
+        }
+        credentialsAccepted = true;
+        const session = await api("auth/me");
+        if (session?.user?.id !== result.user.id) {
+          throw new Error("Your login session could not be confirmed. Try a private window or clear this site's cookies.");
+        }
+        queryClient.setQueryData(["me"], session);
+        location.href = "/dashboard";
+      } else setMessage(result.message);
     } catch (e) {
-      setError(e.message);
+      setError(credentialsAccepted && e.status === 401
+        ? "Your login session was not saved. Try a private window or clear this site's cookies, then sign in again."
+        : e.message);
     }
   }
   return (
