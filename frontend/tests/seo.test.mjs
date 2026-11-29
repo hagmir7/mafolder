@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
   getSiteConfig,
   createRobots,
@@ -53,6 +54,7 @@ test("sitemap contains only public pages and is empty when indexing is disabled"
   };
   assert.deepEqual(createSitemap(production), [
     { url: "https://parcel.example.com/" },
+    { url: "https://parcel.example.com/phone-to-pc" },
     { url: "https://parcel.example.com/how-it-works" },
     { url: "https://parcel.example.com/security" },
     { url: "https://parcel.example.com/about" },
@@ -73,6 +75,35 @@ test("sitemap contains only public pages and is empty when indexing is disabled"
       }),
     /allowlisted/,
   );
+});
+
+test("phone-to-PC tool has public metadata while upload sessions and downloads stay private", () => {
+  const metadata = publicMetadata({ title: "Phone to PC File Transfer with QR Code", description: "Send files with a QR code.", path: "/phone-to-pc" });
+  assert.equal(new URL(metadata.alternates.canonical).pathname, "/phone-to-pc");
+  assert.equal(new URL(metadata.openGraph.url).pathname, "/phone-to-pc");
+  assert.equal(metadata.twitter.card, "summary_large_image");
+  assert.ok(!privatePaths.includes("/phone-to-pc"));
+  for (const path of ["/phone-upload", "/t"]) {
+    assert.ok(privatePaths.includes(path));
+    assert.throws(() => publicMetadata({ title: "Private", description: "Private", path: `${path}/secret` }), /allowlisted/);
+  }
+});
+
+test("production indexing enables the tool without a conflicting noindex response header", () => {
+  const output = execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import { publicMetadata, createSitemap } from './src/lib/seo.js';
+    import config from './next.config.mjs';
+    const metadata = publicMetadata({ title: 'Phone to PC', description: 'QR file transfers', path: '/phone-to-pc' });
+    console.log(JSON.stringify({ metadata, sitemap: createSitemap(), headers: await config.headers() }));
+  `], { cwd: new URL("..", import.meta.url), env: { ...process.env, SITE_URL: "https://mafolder.example.com", SEO_INDEXING_ENABLED: "true" }, encoding: "utf8" });
+  const { metadata, sitemap, headers } = JSON.parse(output);
+  assert.equal(metadata.robots.index, true);
+  assert.equal(metadata.alternates.canonical, "https://mafolder.example.com/phone-to-pc");
+  assert.ok(sitemap.some((entry) => entry.url === metadata.alternates.canonical));
+  for (const rule of headers.filter((rule) => ["/:path*", "/phone-to-pc/:path*"].includes(rule.source))) {
+    assert.ok(!rule.headers.some((header) => header.key === "X-Robots-Tag" && header.value.includes("noindex")));
+  }
+  assert.ok(headers.find((rule) => rule.source === "/phone-upload/:path*").headers.some((header) => header.key === "X-Robots-Tag" && header.value.includes("noindex")));
 });
 
 test("robots allows crawlers to read noindex and omits the sitemap when indexing is disabled", () => {
