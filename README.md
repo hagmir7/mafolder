@@ -66,7 +66,45 @@ Build the Next.js frontend on the hosting platform with `NEXT_PUBLIC_API_URL` an
 
 ### Automatic deployment to o2switch
 
-`.github/workflows/deploy-production.yml` deploys pushes to `main` and also supports **Actions → Deploy production → Run workflow**. It connects using SSH, fast-forwards the existing production checkout, installs Composer dependencies, runs `npm ci` and the Webpack production build, copies standalone assets, clears Laravel caches, runs migrations, initializes private storage, caches configuration, restarts queue workers, touches `frontend/tmp/restart.txt` for Passenger, processes pending queue jobs once, and checks the frontend and API URLs. Concurrent deployments are serialized. Local edits to tracked production files stop deployment rather than being overwritten. The production `.env` files, database, and uploaded files remain on the server.
+#### Recommended: server pull using cPanel Cron Jobs (no API token)
+
+The default deployment mode is **server pull**. A cPanel cron job checks GitHub `main` every minute and runs `scripts/deploy-production.sh` when there is a new commit or an earlier deployment did not finish successfully. This requires no cPanel API token and no incoming SSH connection from GitHub. GitHub Actions only displays a notice in this mode; its green result does not mean production has deployed. Verify the server log instead.
+
+In **cPanel → Terminal**, install the latest scripts and run the first deployment:
+
+```sh
+cd /home/agha6919/public_html/mafolder
+git pull --ff-only origin main
+bash scripts/deploy-pull.sh
+```
+
+Then open **cPanel → Cron Jobs**, select **Once Per Minute**, and enter this as the **Command** (the schedule is selected separately in cPanel):
+
+```sh
+/bin/bash /home/agha6919/public_html/mafolder/scripts/deploy-pull.sh >> /home/agha6919/mafolder-deploy.log 2>&1
+```
+
+Pushes to `main` are detected at the next poll, then production installs dependencies, builds Next.js, runs migrations, refreshes Laravel configuration, restarts Passenger and workers, drains pending jobs once, and checks both public URLs. The first run deploys the current commit even if Git is already up to date. A lock prevents overlapping cron/SSH deployments. Unchanged successfully deployed commits do not rebuild. Failed deployments retry after five minutes; a new commit is eligible immediately. Retry manually with `bash scripts/deploy-pull.sh --force`. Read the log using `tail -n 80 /home/agha6919/mafolder-deploy.log`.
+
+The script attempts to locate the existing cPanel Node environment from `frontend/node_modules` or the account's Node 22/24 environment directories. If detection fails, or PHP/Composer require custom paths, create a private configuration file at `~/.config/mafolder/deploy.env` with the appropriate values:
+
+```sh
+NODE_ACTIVATE='/exact/path/from/cpanel/nodevenv/frontend/22/bin/activate'
+PHP_BINARY='/full/path/to/php'
+COMPOSER_BINARY='/full/path/to/composer'
+NEXT_PUBLIC_API_URL='https://api.subc.in'
+SITE_URL='https://subc.in'
+```
+
+Use the activation-file path after `source` in **Setup Node.js App** and paths reported by `command -v php` / `command -v composer` in your working terminal. These are server paths, not GitHub secrets. Unset optional entries to use the existing command search path. Keep this configuration outside the repository. The backend and frontend production `.env` files stay on the server. A public repository can use HTTPS `origin` without any GitHub credentials. A private repository still needs non-interactive Git read access, such as a read-only GitHub deploy key stored on the server; no cPanel API token is needed.
+
+Leave `PRODUCTION_DEPLOY_MODE` unset or set it to `pull` in GitHub Actions variables. The older SSH deployment job will be skipped. Keep the separate queue and scheduler cron jobs described below; deployment polling does not replace them. Do not run `git reset --hard` to resolve tracked-file edits: the deployment deliberately stops so you can review those edits. Migrations are forward-only and are not automatically rolled back on failure.
+
+Run the isolated Git-based polling checks with `python scripts/tests/test_deploy_pull.py`. They use temporary local repositories and do not contact production or GitHub.
+
+#### Optional: GitHub Actions over SSH
+
+The older SSH workflow requires `PRODUCTION_DEPLOY_MODE=ssh` in GitHub Actions variables. Only use it if your account supports SSH access from the runner. It connects using SSH, fast-forwards the existing production checkout, installs Composer dependencies, runs `npm ci` and the Webpack production build, copies standalone assets, clears Laravel caches, runs migrations, initializes private storage, caches configuration, restarts queue workers, touches `frontend/tmp/restart.txt` for Passenger, processes pending queue jobs once, and checks the frontend and API URLs. Concurrent deployments are serialized. Local edits to tracked production files stop deployment rather than being overwritten. The production `.env` files, database, and uploaded files remain on the server.
 
 Before the first deployment:
 

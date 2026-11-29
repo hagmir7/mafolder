@@ -3,7 +3,7 @@ set -euo pipefail
 
 app_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd -- "$app_root"
-trap 'echo "Deployment failed at line $LINENO. Check the Actions log before retrying." >&2' ERR
+trap 'echo "Deployment failed at line $LINENO. Check the deployment log before retrying." >&2' ERR
 
 if [[ -n "${NODE_ACTIVATE:-}" ]]; then
   [[ -f "$NODE_ACTIVATE" ]] || { echo 'The cPanel Node environment activation file does not exist.' >&2; exit 1; }

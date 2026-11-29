@@ -13,8 +13,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  server-pull:
+    name: Changes ready for cPanel cron
+    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_MODE != 'ssh'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show server deployment instructions
+        run: |
+          echo 'Production uses server-side Git polling. The cPanel cron job runs scripts/deploy-pull.sh every minute.'
+          echo 'This job does not connect to or verify production. Check the server deployment log for the result.'
+          echo 'No GitHub-to-server SSH connection or cPanel API token is required in this mode.'
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_MODE == 'ssh'
     runs-on: ${{ vars.PRODUCTION_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     environment: production
