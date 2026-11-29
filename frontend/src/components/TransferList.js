@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { FileText, FolderOpen, Plus, Search } from "lucide-react";
+import { FileText, FolderOpen, Plus, Search, ChevronLeft, ChevronRight, Mail, LogIn, KeyRound } from "lucide-react";
 import { api, bytes } from "@/lib/api";
 export default function TransferList({ fileMode = false }) {
   const [q, setQ] = useState(""),
@@ -30,15 +30,15 @@ export default function TransferList({ fileMode = false }) {
         <div className="my-3 flex flex-wrap items-center gap-2 justify-center">
           <Link
             href="/login"
-            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
+            className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
           >
-            Log in
+            <LogIn size={16} aria-hidden="true" />Log in
           </Link>
           <Link
             href="/manage"
-            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            Manage guest transfers
+            <KeyRound size={16} aria-hidden="true" />Manage guest transfers
           </Link>
         </div>
       </div>
@@ -51,7 +51,7 @@ export default function TransferList({ fileMode = false }) {
             YOUR WORKSPACE
           </div>
           <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
-            {fileMode ? "Everything, in its place." : "A little overview."}
+            {fileMode ? "My files" : "Transfer overview"}
           </h1>
           <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
             {fileMode
@@ -61,7 +61,7 @@ export default function TransferList({ fileMode = false }) {
         </div>
         <Link
           href="/"
-          className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
+          className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
         >
           <Plus size={16} />
           New transfer
@@ -196,21 +196,21 @@ export default function TransferList({ fileMode = false }) {
       {transfers.data && (
         <div className="mt-4 flex items-center justify-center gap-3 text-sm">
           <button
-            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             disabled={page === 1}
             onClick={() => setPage(page - 1)}
           >
-            Previous
+            <ChevronLeft size={16} aria-hidden="true" />Previous
           </button>
           <span>
             Page {page} of {transfers.data.meta.last_page}
           </span>
           <button
-            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             disabled={page >= transfers.data.meta.last_page}
             onClick={() => setPage(page + 1)}
           >
-            Next
+            <ChevronRight size={16} aria-hidden="true" />Next
           </button>
         </div>
       )}
@@ -235,7 +235,7 @@ function VerifyNotice() {
           }
         }}
       >
-        Send verification email
+        <Mail size={16} aria-hidden="true" className="mr-1 inline-block align-middle" />Send verification email
       </button>
       {message && <p role="status">{message}</p>}
     </div>

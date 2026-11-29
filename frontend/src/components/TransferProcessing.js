@@ -18,7 +18,7 @@ export default function TransferProcessing({ state, transfer, delayed = false })
   const checked = files.filter((file) => file.state === "ready").length;
   const waiting = scanning && files.some((file) => file.state === "scan_pending");
   return (
-    <section className="mx-auto max-w-4xl space-y-3" aria-labelledby="transfer-processing-title">
+    <section className="mx-auto min-h-[65svh] max-w-4xl space-y-3" aria-labelledby="transfer-processing-title">
       <header className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-2 flex items-center gap-2 text-sm font-medium text-violet-700 dark:text-violet-300"><FileText size={20} />{state === "uploading" ? "Upload in progress" : scanning ? "Security checks in progress" : "Preparing files"}</div>
         <h1 id="transfer-processing-title" className="text-2xl font-bold tracking-tight">{transfer?.title || "Preparing your files"}</h1>

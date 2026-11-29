@@ -15,6 +15,9 @@ export default function UploadProgress({ uppy }) {
   const snapshot = useCallback(() => uppy.getState(), [uppy]);
   const state = useSyncExternalStore(subscribe, snapshot, snapshot);
   const files = Object.values(state.files);
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  const sentBytes = files.reduce((sum, file) => sum + (file.progress.bytesUploaded || 0), 0);
+  const percentageTotal = totalBytes ? Math.min(100, Math.round(sentBytes / totalBytes * 100)) : 0;
   const [now, setNow] = useState(Date.now());
   const active = files.some(
     (file) =>
@@ -35,6 +38,7 @@ export default function UploadProgress({ uppy }) {
       className="mt-3 divide-y divide-slate-200 dark:divide-slate-800"
       aria-label="Upload progress"
     >
+      <div className="mb-2 rounded-xl bg-violet-50 p-3 dark:bg-violet-950/40"><div className="flex items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">Transfer progress</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{files.filter((file) => file.progress.uploadComplete).length} of {files.length} files uploaded</p></div><strong className="text-3xl font-bold tabular-nums tracking-tight text-violet-700 dark:text-violet-300 sm:text-2xl">{percentageTotal}%</strong></div><progress aria-label="Overall upload progress" max={100} value={percentageTotal} className="mt-3 block h-3 w-full overflow-hidden rounded-full accent-violet-600 dark:accent-violet-400" /><p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{bytes(sentBytes)} of {bytes(totalBytes)}</p></div>
       {files.map((file) => {
         const progress = file.progress;
         const uploaded = progress.bytesUploaded || 0;

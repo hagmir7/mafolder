@@ -25,7 +25,9 @@ test("mobile transfer creation scrolls from the submit button to upload progress
     await expect(page.getByRole("heading", { name: "How to use MaFolder" })).toBeVisible();
     await page.getByLabel("Choose files").setInputFiles({ name: "mobile.txt", mimeType: "text/plain", buffer: Buffer.from("Mobile upload") });
     const submit = page.getByRole("button", { name: "Create a transfer", exact: true });
-    await submit.scrollIntoViewIfNeeded();
+    await expect(submit).toBeInViewport();
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await expect(submit).toBeInViewport();
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(200);
     await submit.click();
     const progress = page.getByLabel("Upload progress", { exact: true });
@@ -35,6 +37,12 @@ test("mobile transfer creation scrolls from the submit button to upload progress
       return box && box.y >= 0 && box.y + box.height < 844;
     }).toBe(true);
     await expect(page.getByRole("status")).toContainText("Uploading your files");
+    await expect(page.getByRole("progressbar", { name: "Overall upload progress", exact: true })).toBeVisible();
+    await expect(page.locator("#transfer-details")).not.toBeVisible();
+    await expect(page.getByRole("button", { name: "View transfer settings" })).toHaveAttribute("aria-expanded", "false");
+    await page.getByRole("button", { name: "View transfer settings" }).click();
+    await expect(page.locator("#transfer-details")).toBeVisible();
+    await page.getByRole("button", { name: "Hide transfer settings" }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: "test-results/mobile-upload-progress.png" });
   } finally { releaseUpload(); }

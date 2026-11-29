@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { api } from "@/lib/api";
+import ActionButton from "@/components/ActionButton";
+import { Send, Plus } from "lucide-react";
 
 const field = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-800 focus:outline-2 focus:outline-violet-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
 
@@ -26,7 +28,7 @@ export default function ContactForm() {
       setError(error.status === 429 ? "Too many messages. Please wait a minute before trying again." : error.message);
     } finally { setBusy(false); }
   }
-  if (sent) return <div role="status" className="rounded-lg bg-violet-50 p-3 dark:bg-violet-950/50"><h3>Message received</h3><p>Your message is in the MaFolder support inbox. The operator can use your email address to follow up.</p><button type="button" onClick={() => setSent(false)} className="mt-3 text-sm font-semibold text-violet-700 underline dark:text-violet-300">Send another message</button></div>;
+  if (sent) return <div role="status" className="rounded-lg bg-violet-50 p-3 dark:bg-violet-950/50"><h3>Message received</h3><p>Your message is in the MaFolder support inbox. The operator can use your email address to follow up.</p><ActionButton icon={Plus} onClick={() => setSent(false)} className="mt-3">Send another message</ActionButton></div>;
   return <form onSubmit={submit} className="space-y-3">
     <label className="block text-sm font-medium">Your name<input name="name" autoComplete="name" required maxLength={100} className={field} /></label>
     <label className="block text-sm font-medium">Email address<input name="email" type="email" autoComplete="email" required maxLength={254} className={field} /></label>
@@ -34,6 +36,6 @@ export default function ContactForm() {
     <label className="block text-sm font-medium">Message<textarea name="message" required minLength={20} maxLength={5000} rows={6} aria-describedby="contact-message-help" className={`${field} resize-y`} /></label>
     <p id="contact-message-help" className="text-sm">Use 20–5,000 characters. Your details are used to handle this request, as described in the <Link href="/privacy">Privacy Policy</Link>.</p>
     {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950/50 dark:text-rose-200">{error}</p>}
-    <button type="submit" disabled={busy} className="rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50">{busy ? "Sending…" : "Send message"}</button>
+    <ActionButton type="submit" icon={Send} busy={busy} variant="primary">{busy ? "Sending…" : "Send message"}</ActionButton>
   </form>;
 }

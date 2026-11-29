@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { RotateCcw } from "lucide-react";
 
 export default function PhoneDelivery({ pairing, transfer }) {
   const [state, setState] = useState("sending");
@@ -35,6 +36,6 @@ export default function PhoneDelivery({ pairing, transfer }) {
   return <div role={state === "error" ? "alert" : "status"} className="my-3 rounded-lg bg-violet-50 p-3 text-left text-sm dark:bg-violet-950/50">
     <strong className="block">{state === "sent" ? "Sent to your PC" : state === "sending" ? "Sending the transfer to your PC…" : "Your files are uploaded"}</strong>
     <p className="mt-1">{state === "sent" ? "Your PC will open the file list automatically. If you added a password, enter it on your PC." : state === "sending" ? "Keep the receiving page open on your PC." : error}</p>
-    {state === "error" && <button type="button" onClick={() => setAttempt((value) => value + 1)} className="mt-2 font-semibold text-violet-700 underline dark:text-violet-300">Retry sending to PC</button>}
+    {state === "error" && <button type="button" onClick={() => setAttempt((value) => value + 1)} className="mt-2 inline-flex items-center gap-2 font-semibold text-violet-700 underline dark:text-violet-300"><RotateCcw size={16} aria-hidden="true" />Retry sending to PC</button>}
   </div>;
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Smartphone, UploadCloud } from "lucide-react";
 import { publicMetadata } from "@/lib/seo";
 
 export const metadata = publicMetadata({
@@ -113,7 +114,7 @@ export default function HowItWorks() {
         <ol className="list-decimal space-y-3 pl-5 marker:text-violet-600 dark:marker:text-violet-400">
           {phoneSteps.map(([title, description]) => <li key={title} className="pl-1"><h3 className="mb-1 text-sm font-semibold">{title}</h3><p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{description}</p></li>)}
         </ol>
-        <Link href="/phone-to-pc" className="mt-3 inline-flex rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-700">Connect your phone to this PC</Link>
+        <Link href="/phone-to-pc" className="mt-3 inline-flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-700"><Smartphone size={16} aria-hidden="true" />Connect your phone to this PC</Link>
       </section>
       <section id="troubleshooting" aria-labelledby="upload-help-title" className="scroll-mt-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <h2 id="upload-help-title" className="mb-3 text-lg font-semibold">If an upload is interrupted</h2>
@@ -146,9 +147,9 @@ export default function HowItWorks() {
       <div className="flex flex-wrap items-center gap-3">
         <Link
           href="/"
-          className="inline-flex rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-700"
+          className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-700"
         >
-          Start a file transfer
+          <UploadCloud size={16} aria-hidden="true" />Start a file transfer
         </Link>
         <Link
           href="/security"

@@ -24,6 +24,7 @@ import {
   Plus,
   Trash2,
   Smartphone,
+  Pause, Play, RotateCcw, X, LoaderCircle, ArrowUpRight,
 } from "lucide-react";
 import { api, bytes } from "@/lib/api";
 import { fingerprint } from "@/lib/fingerprint";
@@ -46,12 +47,13 @@ export default function Upload({ pairing = null }) {
     [saved, setSaved] = useState(null),
     [uppy, setUppy] = useState(null),
     [success, setSuccess] = useState(null);
+  const [showDetails, setShowDetails] = useState(false);
   const input = useRef();
   const sessionRef = useRef();
   const activeUppy = useRef();
   const progressArea = useRef();
   useEffect(() => {
-    if ((!busy && !success) || !window.matchMedia("(max-width: 767px)").matches) return;
+    if ((!busy && !success) || !window.matchMedia("(max-width: 1023px)").matches) return;
     const frame = requestAnimationFrame(() => {
       progressArea.current?.scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
@@ -341,7 +343,7 @@ export default function Upload({ pairing = null }) {
   }
   if (success)
     return (
-      <div ref={progressArea} className="scroll-mt-3 rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 text-center [&>svg]:mx-auto [&>svg]:mb-3 [&>svg]:text-violet-500 [&>input]:my-3">
+      <div ref={progressArea} className="scroll-mt-20 rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 text-center [&>svg]:mx-auto [&>svg]:mb-3 [&>svg]:text-violet-500 [&>input]:my-3">
         <CheckCircle2 size={52} />
         <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
           {pairing ? "Your files are uploaded" : "Ready to share a little something?"}
@@ -355,16 +357,16 @@ export default function Upload({ pairing = null }) {
         </div>
         <div className="my-3 flex flex-wrap items-center gap-2 justify-center">
           <Link
-            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             href={`/manage/${success.data.id}`}
           >
-            Manage transfer
+            <SlidersHorizontal size={16} aria-hidden="true" />Manage transfer
           </Link>
           <Link
-            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             href={`/t/${success.data.token}`}
           >
-            Open transfer
+            <ArrowUpRight size={16} aria-hidden="true" />Open transfer
           </Link>
         </div>
         {success.management_token && (
@@ -378,7 +380,7 @@ export default function Upload({ pairing = null }) {
     );
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 [&>div>p]:mb-0">
+      <div className={`${busy || session ? "hidden lg:flex" : "flex"} mb-4 flex-wrap items-end justify-between gap-3 [&>div>p]:mb-0`}>
         <div>
           <div className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-violet-600 dark:text-violet-400">
             <span>✦</span> A LITTLE SPACE FOR BIG IDEAS
@@ -397,7 +399,7 @@ export default function Upload({ pairing = null }) {
           </span>
         )}
       </div>
-      {!pairing && !session && <Link href="/phone-to-pc" className="mb-4 flex items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 p-3 text-violet-900 hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/50 dark:text-violet-200 dark:hover:bg-violet-950"><Smartphone size={23} className="shrink-0" /><span><strong className="block text-sm">Phone to PC</strong><span className="text-sm">Show a QR code on your PC, scan it with your phone, and upload files.</span></span></Link>}
+      {!pairing && !session && !busy && <Link href="/phone-to-pc" className="mb-4 flex items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 p-3 text-violet-900 hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/50 dark:text-violet-200 dark:hover:bg-violet-950"><Smartphone size={23} className="shrink-0" /><span><strong className="block text-sm">Phone to PC</strong><span className="text-sm">Show a QR code on your PC, scan it with your phone, and upload files.</span></span></Link>}
       {error && (
         <div
           role="alert"
@@ -437,11 +439,11 @@ export default function Upload({ pairing = null }) {
           </Link>
         </div>
       )}
-      <form onSubmit={handleSubmit(create)}>
+      <form id="create-transfer" className="scroll-mt-20" onSubmit={handleSubmit(create)}>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]">
-          <section ref={progressArea} aria-label="Transfer upload" className="scroll-mt-3">
-            {busy && <p role="status" className="mb-3 rounded-lg bg-violet-50 p-3 text-sm text-violet-800 dark:bg-violet-950/50 dark:text-violet-200">{session ? "Uploading your files. Keep this tab open until your link is ready." : "Preparing your transfer. Your upload progress will appear here."}</p>}
-            <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+          <section ref={progressArea} aria-label="Transfer upload" className="min-w-0 scroll-mt-20">
+            {busy && <p role="status" className="mb-3 flex items-start gap-2 rounded-lg bg-violet-50 p-3 text-sm text-violet-800 dark:bg-violet-950/50 dark:text-violet-200"><LoaderCircle aria-hidden="true" className="mt-0.5 size-5 shrink-0 motion-safe:animate-spin" />{session ? "Uploading your files. Keep this tab open until your link is ready." : "Preparing your transfer. Your upload progress will appear here."}</p>}
+            <div className={`rounded-xl p-4 border bg-white dark:bg-slate-900 ${busy || session ? "min-h-[55svh] border-violet-200 shadow-sm lg:min-h-0 dark:border-violet-900" : "border-slate-200 dark:border-slate-800"}`}>
               <div className="mb-3 flex items-center justify-between gap-2 [&>h2]:mb-0 [&>h2]:text-sm">
                 <h2 className="mb-2 text-base font-semibold tracking-tight">
                   <span className="mr-2 inline-flex rounded-lg p-1.5 align-middle bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400">
@@ -472,7 +474,7 @@ export default function Upload({ pairing = null }) {
                   <p>Big ideas, little details. There’s room for both.</p>
                   <button
                     type="button"
-                    className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
+                    className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
                     disabled={!caps.data}
                     onClick={() => input.current.click()}
                   >
@@ -521,34 +523,35 @@ export default function Upload({ pairing = null }) {
               <div className="my-3 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                   onClick={() => uppy.pauseAll()}
                 >
-                  Pause uploads
+                  <Pause size={16} aria-hidden="true" />Pause uploads
                 </button>
                 <button
                   type="button"
-                  className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                   onClick={() => uppy.resumeAll()}
                 >
-                  Resume uploads
+                  <Play size={16} aria-hidden="true" />Resume uploads
                 </button>
                 <button
                   type="button"
-                  className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                   onClick={() => uppy.retryAll()}
                 >
-                  Retry uploads
+                  <RotateCcw size={16} aria-hidden="true" />Retry uploads
                 </button>
                 <button
                   type="button"
-                  className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-rose-700 text-white hover:bg-rose-800"
+                  className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-rose-700 text-white hover:bg-rose-800"
                   onClick={cancel}
                 >
-                  Cancel transfer
+                  <X size={16} aria-hidden="true" />Cancel transfer
                 </button>
               </div>
             )}
+            {(busy || session) && <button type="button" onClick={() => setShowDetails((value) => !value)} className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-violet-700 dark:text-violet-300 lg:hidden" aria-expanded={showDetails} aria-controls="transfer-details"><SlidersHorizontal size={16} aria-hidden="true" />{showDetails ? "Hide transfer settings" : "View transfer settings"}</button>}
             <div className="mt-3 flex items-start gap-2 text-xs leading-relaxed [&>svg]:shrink-0 [&>svg]:text-violet-500 [&_strong]:mb-0.5 [&_strong]:block [&_strong]:text-sm [&_strong]:text-slate-700 dark:[&_strong]:text-slate-200 text-slate-500 dark:text-slate-400">
               <ShieldCheck size={20} />
               <div>
@@ -557,7 +560,7 @@ export default function Upload({ pairing = null }) {
               </div>
             </div>
           </section>
-          <section className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+          <section id="transfer-details" className={`${(busy || session) && !showDetails ? "hidden lg:block" : ""} rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900`}>
             <div className="mb-3 flex items-center justify-between gap-2 [&>h2]:mb-0 [&>h2]:text-sm">
               <h2 className="mb-2 text-base font-semibold tracking-tight">
                 <span className="mr-2 inline-flex rounded-lg p-1.5 align-middle bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400">
@@ -665,7 +668,7 @@ export default function Upload({ pairing = null }) {
                 </span>
               </label>
               <button
-                className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600 w-full"
+                className="hidden min-h-10 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600 w-full lg:inline-flex"
                 disabled={busy || !!session || !caps.data}
                 type="submit"
               >
@@ -678,8 +681,9 @@ export default function Upload({ pairing = null }) {
             </p>
           </section>
         </div>
+        {!busy && !session && <div className="sticky bottom-2 z-20 mt-3 rounded-xl border border-violet-100 bg-white/95 p-1.5 shadow-md shadow-slate-900/10 backdrop-blur-sm dark:border-violet-900 dark:bg-slate-900/95 lg:hidden"><button type="submit" aria-label={pairing ? "Send to PC" : en.upload} disabled={!caps.data} className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50"><UploadCloud size={18} aria-hidden="true" />{pairing ? "Send to PC" : en.upload}<span className="ml-auto rounded-md bg-white/15 px-1.5 py-0.5 text-xs">{files.length} {files.length === 1 ? "file" : "files"}</span></button></div>}
       </form>
-      {!session && <section aria-labelledby="quick-guide-title" className="mt-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      {!session && !busy && <section aria-labelledby="quick-guide-title" className="mt-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 id="quick-guide-title" className="text-base font-semibold">How to use MaFolder</h2>
           <Link href="/how-it-works" className="text-sm font-medium text-violet-600 hover:underline dark:text-violet-400">Read the complete guide</Link>

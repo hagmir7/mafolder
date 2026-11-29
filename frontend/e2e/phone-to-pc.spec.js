@@ -77,7 +77,7 @@ test("phone scans the PC QR, uploads real bytes, and the PC opens and downloads 
 });
 
 test("PC can restore its QR after a refresh and cancel the phone connection", async ({ page, browser }) => {
-  const { link } = await openConnection(page);
+  const { link, session } = await openConnection(page);
   await page.reload();
   await expect(page.getByLabel("Phone upload link", { exact: true })).toHaveValue(link);
   await page.getByRole("button", { name: "Close connection", exact: true }).click();
@@ -85,7 +85,9 @@ test("PC can restore its QR after a refresh and cancel the phone connection", as
   const phoneContext = await browser.newContext();
   try {
     const phone = await phoneContext.newPage();
+    const rejected = phone.waitForResponse((response) => response.url().endsWith(`/api/v1/device-sessions/${session.id}/upload`), { timeout: 30000 });
     await phone.goto(link);
+    expect((await rejected).status()).toBe(404);
     await expect(phone.getByRole("heading", { name: "This phone-to-PC connection is unavailable." })).toBeVisible();
   } finally { await phoneContext.close(); }
 });

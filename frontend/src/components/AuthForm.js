@@ -7,6 +7,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import ActionButton from "@/components/ActionButton";
+import { LogIn, UserPlus, KeyRound } from "lucide-react";
 const titles = {
   login: "Welcome back.",
   register: "Make room for your ideas.",
@@ -160,8 +162,8 @@ export default function AuthForm({ mode }) {
             {e.message}
           </p>
         ))}
-        <button
-          className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600 w-full"
+        <ActionButton type="submit" variant="primary" icon={mode === "login" ? LogIn : mode === "register" ? UserPlus : KeyRound} busy={isSubmitting}
+          className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600 w-full"
           disabled={isSubmitting}
         >
           {isSubmitting
@@ -172,7 +174,7 @@ export default function AuthForm({ mode }) {
                 forgot: "Send reset link",
                 reset: "Reset password",
               }[mode]}
-        </button>
+        </ActionButton>
       </form>
       <div className="mt-4 flex items-center justify-between gap-3">
         <Link

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { Send } from "lucide-react";
 import Upload from "@/components/Upload";
 import PhoneDelivery from "@/components/PhoneDelivery";
 
@@ -33,6 +34,6 @@ export default function PhoneUpload({ id }) {
   const pairing = { id, token };
   return <><div className="mb-3 rounded-lg bg-violet-50 p-3 text-sm text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">Connected to your PC. Keep its receiving page open while you upload.</div>
     {existing ? <><PhoneDelivery pairing={pairing} transfer={{ data: { id: existing.id }, management_token: existing.key }} /><Link href={`/manage/${existing.id}`} className="text-sm text-violet-700 underline dark:text-violet-300">Manage this transfer</Link></>
-      : <>{recent.length > 0 && <details className="mb-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"><summary className="cursor-pointer text-sm font-semibold">Already uploaded? Send an existing guest transfer</summary><ul className="mt-2 space-y-2">{recent.map((item) => <li key={item.id}><button type="button" onClick={() => setExisting(item)} className="w-full rounded-lg bg-slate-50 px-3 py-2 text-left text-sm hover:bg-violet-50 dark:bg-slate-950 dark:hover:bg-violet-950/50">Send {item.title || "this transfer"}</button></li>)}</ul></details>}<Upload pairing={pairing} /></>}
+      : <>{recent.length > 0 && <details className="mb-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"><summary className="cursor-pointer text-sm font-semibold">Already uploaded? Send an existing guest transfer</summary><ul className="mt-2 space-y-2">{recent.map((item) => <li key={item.id}><button type="button" onClick={() => setExisting(item)} className="inline-flex w-full items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-left text-sm hover:bg-violet-50 dark:bg-slate-950 dark:hover:bg-violet-950/50"><Send size={16} aria-hidden="true" className="shrink-0" />Send {item.title || "this transfer"}</button></li>)}</ul></details>}<Upload pairing={pairing} /></>}
   </>;
 }

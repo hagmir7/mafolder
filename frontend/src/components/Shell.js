@@ -18,6 +18,8 @@ import {
   Smartphone,
 } from "lucide-react";
 import { api, bytes } from "@/lib/api";
+import PageTransition from "@/components/PageTransition";
+import { LogIn, UserPlus } from "lucide-react";
 export default function Shell({ children }) {
   const path = usePathname();
   const [dark, setDark] = useState(false);
@@ -46,7 +48,7 @@ export default function Shell({ children }) {
     ["/settings", Settings, "Settings"],
   ];
   return (
-    <div className="min-h-screen md:flex">
+    <div className="min-h-screen md:flex [&_button]:min-h-9 [&_button]:min-w-9 [&_button>svg]:shrink-0">
       <aside className="flex items-center gap-3 border-b p-3 md:fixed md:inset-y-0 md:left-0 md:z-20 md:w-52 md:flex-col md:items-stretch md:border-r md:border-b-0 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <Link
           href="/"
@@ -70,6 +72,8 @@ export default function Shell({ children }) {
               key={href}
               href={href}
               aria-label={label}
+              title={label}
+              aria-current={path === href ? "page" : undefined}
               className={
                 path === href
                   ? "flex shrink-0 items-center gap-2 rounded-lg p-2 text-sm font-medium transition-colors hover:bg-violet-50 dark:hover:bg-violet-950/50 md:mb-1 md:w-full md:px-3 bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300"
@@ -145,22 +149,23 @@ export default function Shell({ children }) {
                 Create an account to keep your transfers organized for longer.
               </p>
               <Link
-                className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                 href="/register"
               >
-                Create free account
+                <UserPlus size={16} aria-hidden="true" />Create free account
               </Link>
             </div>
           )}
         </div>
       </aside>
       <div className="flex min-h-screen min-w-0 flex-1 flex-col md:ml-52">
-        <header className="flex h-12 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 md:px-4 dark:border-slate-800 dark:bg-slate-900">
-          <span className="text-xs [&>span]:mx-2 [&>span]:text-slate-300 dark:[&>span]:text-slate-600 text-slate-500 dark:text-slate-400">
+        <header className="sticky top-0 z-30 flex min-h-12 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-sm md:px-4 dark:border-slate-800 dark:bg-slate-900/95">
+          <span className="min-w-0 truncate text-xs [&>span]:mx-2 [&>span]:text-slate-300 dark:[&>span]:text-slate-600 text-slate-500 dark:text-slate-400">
             Workspace <span>/</span>{" "}
-            {links.find((x) => x[0] === path)?.[2] || ({ "/about": "About us", "/contact": "Contact us", "/terms": "Terms of Service", "/privacy": "Privacy Policy", "/security": "Security", "/how-it-works": "How it works" })[path] || "Transfer"}
+            {links.find((x) => x[0] === path)?.[2] || ({ "/admin": "Administration", "/about": "About us", "/contact": "Contact us", "/terms": "Terms of Service", "/privacy": "Privacy Policy", "/security": "Security", "/how-it-works": "How it works" })[path] || "Transfer"}
           </span>
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Link href="/#create-transfer" onClick={(event) => { if (path === "/" && !document.getElementById("create-transfer")) { event.preventDefault(); location.reload(); } }} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-violet-700 sm:px-3 sm:text-sm"><Plus size={17} aria-hidden="true" /><span>Create Transfer</span></Link>
             <button
               className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
               onClick={theme}
@@ -171,9 +176,9 @@ export default function Shell({ children }) {
             {!me.data && (
               <Link
                 href="/login"
-                className="text-sm font-medium hover:underline text-violet-600 dark:text-violet-400"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 px-1 text-xs font-medium hover:underline text-violet-600 sm:text-sm dark:text-violet-400"
               >
-                Log in
+                <LogIn size={16} aria-hidden="true" /><span className="hidden sm:inline">Log in</span><span className="sr-only sm:hidden">Log in</span>
               </Link>
             )}
             <span className="hidden items-center gap-1.5 text-xs lg:inline-flex text-slate-500 dark:text-slate-400">
@@ -181,8 +186,8 @@ export default function Shell({ children }) {
             </span>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 p-3 md:p-4">
-          {children}
+        <main className="mx-auto w-full max-w-7xl flex-1 p-3 md:p-4 [&_[id]]:scroll-mt-20">
+          <PageTransition>{children}</PageTransition>
         </main>
         <footer className="flex min-h-10 flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-3 py-3 text-xs text-slate-500 md:px-4 dark:border-slate-800 dark:text-slate-400 [&>span:nth-child(2)]:hidden xl:[&>span:nth-child(2)]:inline">
           <span>© {new Date().getFullYear()} MaFolder</span>
