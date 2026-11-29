@@ -49,6 +49,18 @@ for(const route of routes){
     if(method==='PUT'){op.requestBody={required:true,content:{'application/octet-stream':{schema:{type:'string',format:'binary'}}}};op.responses['200']={description:'Exact-size part saved privately.',headers:{ETag:{schema:string}}};}
     else{op.responses['200']={description:'Private file bytes. Authorization and download counts are checked before this URL is issued.',content:{'application/octet-stream':{schema:{type:'string',format:'binary'}},'image/png':{schema:{type:'string',format:'binary'}}}};for(const name of ['key','name','inline','mime'])op.parameters.push({name,in:'query',required:true,schema:string});}
   }
+  if(path.startsWith('/api/v1/device-sessions')){
+    op.tags=['Phone to PC'];op.description='One-transfer phone-to-PC connection, expiring after ten minutes. Does not bypass passwords or download limits.';
+    delete op.requestBody;
+    if(action==='store'){op.responses['201']={description:'Connection created; raw credentials returned once. Only upload_token belongs in the phone QR fragment.',content:json(object({id:{type:'string',format:'uuid'},upload_token:string,receiver_token:string,expires_at:{type:'string',format:'date-time'}},['id','upload_token','receiver_token','expires_at']))};}
+    else{
+      const header=['receive','destroy'].includes(action)?'X-Receiver-Token':'X-Pairing-Token';
+      op.parameters.push({name:header,in:'header',required:true,schema:string});
+      op.security=[];
+      if(action==='deliver'){op.parameters.push({name:'X-Management-Token',in:'header',schema:string,description:'Required for guest transfer ownership. Account owners use their session.'});op.requestBody={required:true,content:json(object({transfer_id:{type:'string',format:'uuid'}},['transfer_id']))};}
+      if(action!=='destroy')op.responses['200'].content=json(object({state:{type:'string',enum:action==='deliver'?['delivered']:action==='inspect'?['waiting','delivered']:['waiting','received']},expires_at:{type:'string',format:'date-time'},transfer_token:string},['state']));
+    }
+  }
   paths[path][method.toLowerCase()]=op;
  }
 }

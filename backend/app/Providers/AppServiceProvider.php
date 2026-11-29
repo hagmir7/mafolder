@@ -37,7 +37,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::policy(Transfer::class, TransferPolicy::class);
         Gate::define('admin', fn ($user) => $user->is_admin && ! $user->suspended);
-        foreach (['login' => 5, 'register' => 3, 'reset' => 3, 'create' => 10, 'sign' => 300, 'public' => 120, 'password' => 5, 'download' => 60, 'report' => 3, 'contact' => 3] as $name => $max) {
+        foreach (['login' => 5, 'register' => 3, 'reset' => 3, 'create' => 10, 'sign' => 300, 'public' => 120, 'password' => 5, 'download' => 60, 'report' => 3, 'contact' => 3, 'pair-create' => 5, 'pair-poll' => 300, 'pair-deliver' => 10] as $name => $max) {
             RateLimiter::for($name, fn ($request) => Limit::perMinute($max)->by(($request->user()?->id ?? $request->ip()).':'.$name));
         }
         ResetPassword::createUrlUsing(fn ($user, $token) => config('sharing.frontend').'/reset-password?token='.$token.'&email='.rawurlencode($user->email));

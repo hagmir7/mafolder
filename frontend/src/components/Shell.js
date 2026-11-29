@@ -15,6 +15,7 @@ import {
   Sun,
   LogOut,
   Link2,
+  Smartphone,
 } from "lucide-react";
 import { api, bytes } from "@/lib/api";
 export default function Shell({ children }) {
@@ -38,6 +39,7 @@ export default function Shell({ children }) {
   }
   const links = [
     ["/", Plus, "New transfer"],
+    ["/phone-to-pc", Smartphone, "Phone to PC"],
     ["/dashboard", LayoutDashboard, "Overview"],
     ["/files", FolderOpen, "My files"],
     ["/manage", Link2, "Guest transfers"],
@@ -62,7 +64,7 @@ export default function Shell({ children }) {
         <div className="mt-6 mb-2 hidden px-3 text-xs font-semibold tracking-widest md:block text-slate-500 dark:text-slate-400">
           YOUR WORKSPACE
         </div>
-        <nav className="ml-auto flex gap-1 md:ml-0 md:block md:w-full">
+        <nav aria-label="Workspace" className="ml-auto flex min-w-0 gap-1 overflow-x-auto md:ml-0 md:block md:w-full">
           {links.map(([href, Icon, label]) => (
             <Link
               key={href}

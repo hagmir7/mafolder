@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminController as Admin;
 use App\Http\Controllers\AuthController as Auth;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\DeviceSessionController;
 use App\Http\Controllers\LocalStorageController;
 use App\Http\Controllers\PublicTransferController as PublicTransfer;
 use App\Http\Controllers\TransferController as Transfers;
@@ -16,6 +17,11 @@ Route::prefix('v1/storage')->middleware([SecurityHeaders::class, 'signed:relativ
 
 Route::prefix('v1')->middleware(['web', SecurityHeaders::class])->group(function () {
     Route::get('capabilities', [Transfers::class, 'capabilities']);
+    Route::post('device-sessions', [DeviceSessionController::class, 'store'])->middleware('throttle:pair-create');
+    Route::get('device-sessions/{session}/upload', [DeviceSessionController::class, 'inspect'])->whereUuid('session')->middleware('throttle:pair-poll');
+    Route::get('device-sessions/{session}', [DeviceSessionController::class, 'receive'])->whereUuid('session')->middleware('throttle:pair-poll');
+    Route::post('device-sessions/{session}/deliver', [DeviceSessionController::class, 'deliver'])->whereUuid('session')->middleware('throttle:pair-deliver');
+    Route::delete('device-sessions/{session}', [DeviceSessionController::class, 'destroy'])->whereUuid('session')->middleware('throttle:pair-deliver');
     Route::post('contact', [ContactController::class, 'store'])->middleware('throttle:contact');
     Route::post('auth/register', [Auth::class, 'register'])->middleware('throttle:register');
     Route::post('auth/login', [Auth::class, 'login'])->middleware('throttle:login');

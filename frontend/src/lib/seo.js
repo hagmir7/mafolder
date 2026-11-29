@@ -6,6 +6,8 @@ export const siteDescription =
 export const publicPaths = ["/", "/how-it-works", "/security", "/about", "/contact", "/terms", "/privacy"];
 export const privatePaths = [
   "/t",
+  "/phone-to-pc",
+  "/phone-upload",
   "/manage",
   "/dashboard",
   "/files",

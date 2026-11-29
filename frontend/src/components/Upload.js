@@ -6,6 +6,7 @@ import Uppy from "@uppy/core";
 import AwsS3 from "@uppy/aws-s3";
 import UploadProgress from "@/components/UploadProgress";
 import TransferShare from "@/components/TransferShare";
+import PhoneDelivery from "@/components/PhoneDelivery";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -22,6 +23,7 @@ import {
   Lock,
   Plus,
   Trash2,
+  Smartphone,
 } from "lucide-react";
 import { api, bytes } from "@/lib/api";
 import { fingerprint } from "@/lib/fingerprint";
@@ -36,7 +38,7 @@ const schema = z.object({
   download_limit: z.string(),
   notify: z.boolean(),
 });
-export default function Upload() {
+export default function Upload({ pairing = null }) {
   const [files, setFiles] = useState([]),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -331,11 +333,12 @@ export default function Upload() {
       <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 text-center [&>svg]:mx-auto [&>svg]:mb-3 [&>svg]:text-violet-500 [&>input]:my-3">
         <CheckCircle2 size={52} />
         <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
-          Ready to share a little something?
+          {pairing ? "Your files are uploaded" : "Ready to share a little something?"}
         </h1>
         <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
           Your link is ready. Files become downloadable after upload preparation finishes.
         </p>
+        {pairing && <PhoneDelivery pairing={pairing} transfer={success} />}
         <div className="text-left">
           <TransferShare token={success.data.token} />
         </div>
@@ -370,11 +373,10 @@ export default function Upload() {
             <span>✦</span> A LITTLE SPACE FOR BIG IDEAS
           </div>
           <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
-            {en.tagline}
+            {pairing ? "Send files to your PC" : en.tagline}
           </h1>
           <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-            Upload multiple files, share a private link, and control access with
-            passwords and expiration dates.
+            {pairing ? "Choose files from your phone. They will appear on your connected PC after upload." : "Upload multiple files, share a private link, and control access with passwords and expiration dates."}
           </p>
         </div>
         {caps.data && (
@@ -384,6 +386,7 @@ export default function Upload() {
           </span>
         )}
       </div>
+      {!pairing && !session && <Link href="/phone-to-pc" className="mb-4 flex items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 p-3 text-violet-900 hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/50 dark:text-violet-200 dark:hover:bg-violet-950"><Smartphone size={23} className="shrink-0" /><span><strong className="block text-sm">Phone to PC</strong><span className="text-sm">Show a QR code on your PC, scan it with your phone, and upload files.</span></span></Link>}
       {error && (
         <div
           role="alert"
@@ -655,7 +658,7 @@ export default function Upload() {
                 type="submit"
               >
                 <Link2 size={17} />
-                {busy ? "Preparing your transfer…" : en.upload}
+                {busy ? "Preparing your transfer…" : pairing ? "Send to PC" : en.upload}
               </button>
             </fieldset>
             <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400 text-center mt-3">

@@ -29,6 +29,7 @@ Artisan::command('sharing:cleanup', function () {
     Transfer::whereIn('state', ['deleted', 'revoked', 'expired', 'failed'])->whereHas('files', fn ($q) => $q->where('state', '!=', 'deleted'))->chunkById(100, fn ($rows) => $rows->each(fn ($t) => DeleteTransfer::dispatch($t->id)));
     DB::table('download_authorizations')->where('created_at', '<', now()->subDays(config('sharing.event_days')))->delete();
     DB::table('contact_messages')->where('created_at', '<', now()->subDays(90))->delete();
+    DB::table('device_sessions')->where('expires_at', '<=', now())->delete();
     $storage = app(ObjectStorage::class);
     if ($storage->local()) {
         foreach ($storage->disk()->directories('chunks') as $directory) {

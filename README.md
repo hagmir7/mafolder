@@ -32,6 +32,14 @@ The default storage service is SeaweedFS 4.55, using its private, credentialed S
 
 ## Native development
 
+### Phone to PC
+
+On the receiving computer, open **Phone to PC** in the workspace navigation (or the card on the uploader) and choose **Show QR code**. Scan it with the phone's camera, open the link, select files, and choose **Send to PC**. Keep the receiving page open: it polls the API and automatically opens the ordinary transfer page. Files are not downloaded automatically; passwords and download limits still apply. The phone can also send a recent guest transfer already saved in that browser.
+
+Connections expire after ten minutes and accept one transfer. Refreshing the PC page restores the current connection from session storage; closing it invalidates the QR. Only hashed pairing credentials are stored on the server. The phone's upload credential is kept in the URL fragment and sent in a header; the PC's receiving credential and transfer management keys never appear in the QR. Expired connections are removed by `sharing:cleanup`.
+
+Deployments need the new `device_sessions` migration, the updated CORS configuration, and a frontend rebuild/restart. Use a reachable HTTPS site address on both devices; a localhost QR cannot be opened from a real phone. This workflow does not require a PC camera, WebSockets, or an additional server service.
+
 For a cPanel installation without S3 or Docker, use `FILESYSTEM_DISK=local`. Uploads use expiring signed PUT URLs and resumable 8 MiB parts stored under `backend/storage/app/private`. Completed files are sealed before scanning; downloads and re-encoded image previews require separate expiring signed URLs. Local PDF/audio/video inline previews are disabled; these files remain downloadable. Do not create a public storage symlink. Choose one storage driver per installation; changing drivers does not migrate existing transfers.
 
 Start shared-hosting deployments with conservative limits and increase them only after checking the provider's disk, request, and process limits. For example, in the backend environment:
