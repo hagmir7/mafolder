@@ -80,6 +80,8 @@ Before the first deployment:
 | `PRODUCTION_SSH_USER` | `agha6919` |
 | `PRODUCTION_SSH_KEY` | The complete private deployment key, including its BEGIN/END lines |
 | `PRODUCTION_SSH_KNOWN_HOSTS` | Verified SSH host-key entries for that hostname and port |
+| `PRODUCTION_CPANEL_SERVER` | Your actual cPanel server hostname, e.g. `YOUR_SERVER.o2switch.net`, without a protocol, path, or port; required for automatic SSH IP authorization |
+| `PRODUCTION_CPANEL_API_TOKEN` | A deployment API token created in cPanel's **Manage API Tokens / Créer un jeton d'API** tool; required for automatic SSH IP authorization |
 
 Obtain host-key entries with `ssh-keyscan -p 22 YOUR_SSH_HOST`, verify their fingerprints through a trusted existing connection or the hosting provider, then store the verified entries in `PRODUCTION_SSH_KNOWN_HOSTS`. The workflow requires host-key verification.
 
@@ -97,7 +99,11 @@ Obtain host-key entries with `ssh-keyscan -p 22 YOUR_SSH_HOST`, verify their fin
 
 Other frontend settings, including operator name, support email, and indexing, are read from the existing frontend production environment files. cPanel runtime variables alone are not available to an SSH build; put build settings in `frontend/.env.production` on the server. Keep `frontend/server.js` as the cPanel startup file. PHP CLI must have ZIP enabled. The script does not change application keys or storage drivers.
 
-**o2switch SSH networking:** o2switch requires the connecting IP to be authorized through cPanel's SSH authorization tool. Standard GitHub-hosted runners change IP addresses, so secrets alone do not guarantee SSH access. For unattended deployments, use a Linux runner with a fixed IP authorized by o2switch and set its unique label in `PRODUCTION_RUNNER`, or arrange a supported runner-access solution with o2switch. See [o2switch SSH access](https://faq.o2switch.fr/guides/webmastering/connexion-ssh/) and [Node.js environment activation](https://faq.o2switch.fr/cpanel/logiciels/hebergement-nodejs-multi-version/).
+**o2switch SSH networking:** o2switch requires the connecting IP to be authorized through cPanel's SSH authorization tool. Standard GitHub-hosted runners change IP addresses. Set `PRODUCTION_CPANEL_SERVER` and `PRODUCTION_CPANEL_API_TOKEN` to enable automatic authorization: the workflow determines the runner's IPv4 address, uses the cPanel `SshWhitelist` API to authorize it, waits for SSH connectivity, and removes only the entries it added when the job finishes (including failures). Existing manual exceptions are preserved. A full exception list stops the job and asks you to free an unused slot. Failed cleanup appears as a workflow warning; remove that runner IP in cPanel before the five-slot quota fills. Set `PRODUCTION_RUNNER` to `ubuntu-latest`, or leave it unset, for standard GitHub runners. Alternatively, with both cPanel secrets unset, use your own Linux runner whose IP is already authorized. A timeout is a network/port problem before SSH key authentication; changing the private key does not resolve it. See [o2switch's CI/CD firewall API documentation](https://faq.o2switch.fr/cpanel/outils/exception-parefeu/), [SSH access](https://faq.o2switch.fr/guides/webmastering/connexion-ssh/), and [Node.js environment activation](https://faq.o2switch.fr/cpanel/logiciels/hebergement-nodejs-multi-version/).
+
+The cPanel API uses its HTTPS hostname on port 2083 with normal certificate verification; the SSH host can remain an IP address. Generate a dedicated cPanel API token and add it to GitHub Secrets; do not put tokens in code, URLs, or workflow logs. If the API rejects authentication, check the token, account name, and any provider-specific authentication requirements before retrying. The workflow never clears all SSH exceptions.
+
+Workflow firewall regression checks run locally with `python scripts/tests/test_deploy_workflow.py` after Composer development dependencies are installed; these tests mock all network calls and never contact production.
 
 Keep recurring queue and scheduler jobs configured in **cPanel → Cron Jobs**. Deployment only drains the queue once; it cannot process files uploaded later. For this installation, use these two commands every minute, replacing `PHP84` with your full PHP CLI path:
 

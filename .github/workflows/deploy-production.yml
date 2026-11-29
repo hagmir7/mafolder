@@ -31,7 +31,98 @@ jobs:
       NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.subc.in' }}
       SITE_URL: ${{ vars.SITE_URL || 'https://subc.in' }}
       DEPLOY_SHA: ${{ github.sha }}
+      CPANEL_SERVER: ${{ secrets.PRODUCTION_CPANEL_SERVER }}
+      CPANEL_API_TOKEN: ${{ secrets.PRODUCTION_CPANEL_API_TOKEN }}
     steps:
+      - name: Authorize runner IP on o2switch
+        id: firewall
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$CPANEL_API_TOKEN" && -z "$CPANEL_SERVER" ]]; then
+            echo 'Automatic IP authorization is not configured. The runner must already have SSH access.'
+            exit 0
+          fi
+          for name in CPANEL_SERVER CPANEL_API_TOKEN SSH_USER SSH_HOST SSH_PORT; do
+            [[ -n "${!name}" ]] || { echo "::error::Missing $name for o2switch IP authorization."; exit 1; }
+          done
+          python3 - <<'PY'
+          import ipaddress, json, os, re, sys, urllib.parse, urllib.request
+
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+
+          server = os.environ['CPANEL_SERVER']
+          if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]*', server):
+              fail('PRODUCTION_CPANEL_SERVER must be the cPanel hostname without a protocol, path, or port.')
+          try:
+              port = int(os.environ['SSH_PORT'])
+              if port != 22:
+                  fail('o2switch automatic SSH authorization supports port 22.')
+              with urllib.request.urlopen('https://api.ipify.org?format=json', timeout=20) as response:
+                  address = str(ipaddress.IPv4Address(json.load(response)['ip']))
+          except Exception:
+              fail('Unable to determine the runner IPv4 address or SSH port.')
+
+          def api(action, **parameters):
+              url = f'https://{server}:2083/execute/SshWhitelist/{action}'
+              if parameters:
+                  url += '?' + urllib.parse.urlencode(parameters)
+              request = urllib.request.Request(url, headers={'Authorization': f"cpanel {os.environ['SSH_USER']}:{os.environ['CPANEL_API_TOKEN']}"})
+              try:
+                  with urllib.request.urlopen(request, timeout=45) as response:
+                      result = json.load(response)
+              except Exception:
+                  fail('Cannot reach the cPanel SSH authorization API. Check the cPanel hostname, HTTPS certificate, API token, and account access.')
+              if result.get('status') != 1:
+                  fail('cPanel refused SSH IP authorization. Check the API token and available SSH exception slots in cPanel.')
+              return result
+
+          data = api('list').get('data') or {}
+          entries = data.get('list') or []
+          existing = {entry.get('direction') for entry in entries if entry.get('address') == address and str(entry.get('port')) == str(port)}
+          missing = {'in', 'out'} - existing
+          if missing and int(data.get('count', 0)) >= 5 and not existing:
+              fail('The five SSH exception slots are full. Remove an unused entry in cPanel; existing entries will not be removed automatically.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write(f'runner_ip={address}\n')
+              output.write(f'needs_cleanup={str(bool(missing)).lower()}\n')
+              for direction in ['in', 'out']:
+                  output.write(f'cleanup_{direction}={str(direction in missing).lower()}\n')
+          if missing:
+              api('add', address=address, port=port)
+              print(f'Authorized runner IPv4 address {address} for SSH. Waiting for connectivity in the next step.')
+          else:
+              print(f'Runner IPv4 address {address} is already authorized. Existing entries will be preserved.')
+          PY
+
+      - name: Check SSH connectivity
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, socket, sys, time
+          host = os.environ['SSH_HOST']
+          if not host:
+              sys.exit('::error::Configure PRODUCTION_SSH_HOST before deployment.')
+          try:
+              port = int(os.environ['SSH_PORT'])
+          except ValueError:
+              sys.exit('::error::PRODUCTION_SSH_PORT must be a number.')
+          for attempt in range(8):
+              try:
+                  addresses = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+                  with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as connection:
+                      connection.settimeout(10)
+                      connection.connect(addresses[0][4])
+                  print('SSH port is reachable.')
+                  break
+              except OSError:
+                  if attempt == 7:
+                      sys.exit('::error::SSH port remains unreachable. Check the server IP/hostname and port. Configure PRODUCTION_CPANEL_SERVER and PRODUCTION_CPANEL_API_TOKEN for automatic IP authorization, or authorize this runner IP in cPanel. A timeout occurs before SSH key authentication.')
+                  time.sleep(5)
+          PY
+
       - name: Configure SSH and deploy
         shell: bash
         run: |
@@ -52,7 +143,7 @@ jobs:
           chmod 600 "$ssh_dir/key" "$ssh_dir/known_hosts"
           printf -v remote_command 'bash -s -- %q %q %q %q %q %q %q' \
             "$APP_PATH" "$DEPLOY_SHA" "$NODE_ACTIVATE" "$PHP_BINARY" "$COMPOSER_BINARY" "$NEXT_PUBLIC_API_URL" "$SITE_URL"
-          ssh -T -p "$SSH_PORT" -i "$ssh_dir/key" \
+          ssh -4 -T -p "$SSH_PORT" -i "$ssh_dir/key" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$ssh_dir/known_hosts" -o ConnectTimeout=20 \
             -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
@@ -75,3 +166,34 @@ jobs:
           git pull --ff-only origin main
           bash scripts/deploy-production.sh
           REMOTE
+
+      - name: Remove temporary runner IP authorization
+        if: always() && steps.firewall.outputs.needs_cleanup == 'true'
+        continue-on-error: true
+        shell: bash
+        env:
+          RUNNER_IP: ${{ steps.firewall.outputs.runner_ip }}
+          CLEANUP_IN: ${{ steps.firewall.outputs.cleanup_in }}
+          CLEANUP_OUT: ${{ steps.firewall.outputs.cleanup_out }}
+        run: |
+          python3 - <<'PY'
+          import ipaddress, json, os, sys, urllib.parse, urllib.request
+          address = str(ipaddress.IPv4Address(os.environ['RUNNER_IP']))
+          failed = False
+          for direction in ['in', 'out']:
+              if os.environ[f'CLEANUP_{direction.upper()}'] != 'true':
+                  continue
+              parameters = urllib.parse.urlencode({'address': address, 'port': os.environ['SSH_PORT'], 'direction': direction})
+              url = f"https://{os.environ['CPANEL_SERVER']}:2083/execute/SshWhitelist/remove?{parameters}"
+              request = urllib.request.Request(url, headers={'Authorization': f"cpanel {os.environ['SSH_USER']}:{os.environ['CPANEL_API_TOKEN']}"})
+              try:
+                  with urllib.request.urlopen(request, timeout=45) as response:
+                      if json.load(response).get('status') != 1:
+                          raise RuntimeError('Removal rejected')
+              except Exception:
+                  failed = True
+                  print(f'::warning::Could not remove the temporary {direction} SSH entry for {address}. Remove it in cPanel to free the exception slot.')
+          if failed:
+              sys.exit(1)
+          print('Temporary runner IP authorization removed. Pre-existing entries were preserved.')
+          PY
