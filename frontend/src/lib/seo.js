@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 
-export const siteName = "Parcel";
+export const siteName = "MaFolder";
 export const siteDescription =
   "Upload multiple files, share a private link, and control downloads with passwords and expiration dates. Send files without creating an account.";
 export const publicPaths = ["/", "/how-it-works", "/security", "/about", "/contact", "/terms", "/privacy"];
@@ -87,7 +87,7 @@ export function publicMetadata({ title, description, path }) {
           url: new URL("/social/og", site.url).href,
           width: 1200,
           height: 630,
-          alt: "Parcel — private file sharing with passwords and expiration controls",
+          alt: "MaFolder — private file sharing with passwords and expiration controls",
         },
       ],
     },

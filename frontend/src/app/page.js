@@ -7,7 +7,7 @@ import {
 } from "@/lib/seo";
 
 export const metadata = publicMetadata({
-  title: { absolute: "Parcel | Private File Sharing & Large File Transfers" },
+  title: { absolute: "MaFolder | Private File Sharing & Large File Transfers" },
   description: siteDescription,
   path: "/",
 });

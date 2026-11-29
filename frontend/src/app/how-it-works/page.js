@@ -4,7 +4,7 @@ import { publicMetadata } from "@/lib/seo";
 export const metadata = publicMetadata({
   title: "How to Share Files with a Private Link",
   description:
-    "Learn how to upload multiple files, create a share link, add a password, resume an interrupted upload, and manage a guest transfer with Parcel.",
+    "Learn how to upload multiple files, create a share link, add a password, resume an interrupted upload, and manage a guest transfer with MaFolder.",
   path: "/how-it-works",
 });
 
@@ -37,7 +37,7 @@ const answers = [
   ],
   [
     "Can I resume a file upload after refreshing the page?",
-    "Yes, while the upload session is valid. Reselect the original files when prompted. Parcel checks their identity and reconciles completed multipart parts with storage. Your browser does not automatically retain access to the original file bytes.",
+    "Yes, while the upload session is valid. Reselect the original files when prompted. MaFolder checks their identity and reconciles completed multipart parts with storage. Your browser does not automatically retain access to the original file bytes.",
   ],
   [
     "What counts toward a download limit?",

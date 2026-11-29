@@ -11,7 +11,7 @@ export function transferShareUrl(origin, token) {
 }
 
 export function socialShareLinks(url) {
-  const message = "Open this Parcel transfer to preview and download files.";
+  const message = "Open this MaFolder transfer to preview and download files.";
   const targets = [
     ["WhatsApp", "https://wa.me/", { text: `${message} ${url}` }],
     ["Telegram", "https://t.me/share/url", { url, text: message }],

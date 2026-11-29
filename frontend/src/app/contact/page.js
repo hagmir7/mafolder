@@ -4,10 +4,10 @@ import PublicInfoPage from "@/components/PublicInfoPage";
 import { publicMetadata } from "@/lib/seo";
 import { operatorName, supportEmail } from "@/lib/operator";
 
-export const metadata = publicMetadata({ title: "Contact Us", description: "Contact Parcel for file-transfer support, feedback, privacy requests, copyright concerns, or abuse reports using our support form.", path: "/contact" });
+export const metadata = publicMetadata({ title: "Contact Us", description: "Contact MaFolder for file-transfer support, feedback, privacy requests, copyright concerns, or abuse reports using our support form.", path: "/contact" });
 
 export default function Contact() {
-  return <PublicInfoPage title="Contact us" eyebrow="LET’S KEEP THINGS MOVING" intro="Need help with a transfer or have a question about Parcel? Send a message to the service operator.">
+  return <PublicInfoPage title="Contact us" eyebrow="LET’S KEEP THINGS MOVING" intro="Need help with a transfer or have a question about MaFolder? Send a message to the service operator.">
     <div className="grid gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
       <section><h2>Send a message</h2><p className="mb-4">Messages go to {operatorName}'s support inbox. Include a reply email so the operator can follow up. Sending a message does not guarantee an immediate response.</p><ContactForm /></section>
       <div className="space-y-4">

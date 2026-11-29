@@ -12,7 +12,7 @@ test("public information pages have metadata, working footer links, and responsi
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
   await page.goto("/contact");
-  await expect(page.getByRole("link", { name: "contact@Parcel.com" })).toHaveAttribute("href", "mailto:contact@Parcel.com");
+  await expect(page.getByRole("link", { name: "contact@mafolder.com" })).toHaveAttribute("href", "mailto:contact@mafolder.com");
   await page.screenshot({ path: "test-results/contact-mobile.png", fullPage: true });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({ path: "test-results/contact-desktop.png", fullPage: true });

@@ -87,7 +87,7 @@ export default function AuthForm({ mode }) {
   return (
     <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 mx-auto my-4 max-w-md [&>h1]:text-2xl">
       <div className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-violet-600 dark:text-violet-400">
-        YOUR PARCEL WORKSPACE
+        YOUR MAFOLDER WORKSPACE
       </div>
       <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
         {titles[mode]}

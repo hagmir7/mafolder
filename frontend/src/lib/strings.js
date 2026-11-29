@@ -1,5 +1,5 @@
 export const en = {
-  brand: "Parcel",
+  brand: "MaFolder",
   tagline: "Private file sharing, made simple.",
   upload: "Create a transfer",
   empty: "A little space for your next big thing.",

@@ -3,7 +3,7 @@ import { publicMetadata } from "@/lib/seo";
 export const metadata = publicMetadata({
   title: "File Sharing Security & Privacy",
   description:
-    "Understand Parcel's private storage, transfer passwords, expiration rules, malware checks, download records, and limits of file-sharing security.",
+    "Understand MaFolder's private storage, transfer passwords, expiration rules, malware checks, download records, and limits of file-sharing security.",
   path: "/security",
 });
 

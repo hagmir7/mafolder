@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Parcel first-party REST API",
+    "title": "MaFolder first-party REST API",
     "version": "1.0.0",
     "description": "Cookie-authenticated first-party application API. Initialize CSRF at /sanctum/csrf-cookie. Bytes are binary units. Private metadata must not be publicly cached."
   },

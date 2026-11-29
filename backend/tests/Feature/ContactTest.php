@@ -23,7 +23,7 @@ class ContactTest extends TestCase
 
         $response = $this->postJson('/api/v1/contact', $data);
 
-        $response->assertCreated()->assertExactJson(['message' => 'Your message has been received by the Parcel support inbox.']);
+        $response->assertCreated()->assertExactJson(['message' => 'Your message has been received by the MaFolder support inbox.']);
         $this->assertDatabaseHas('contact_messages', $data + ['state' => 'open']);
         $this->getJson('/api/v1/admin/messages')->assertUnauthorized();
     }

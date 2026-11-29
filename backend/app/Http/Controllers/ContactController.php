@@ -18,6 +18,6 @@ class ContactController extends Controller
         ]);
         DB::table('contact_messages')->insert($data + ['state' => 'open', 'created_at' => now(), 'updated_at' => now()]);
 
-        return response()->json(['message' => 'Your message has been received by the Parcel support inbox.'], 201);
+        return response()->json(['message' => 'Your message has been received by the MaFolder support inbox.'], 201);
     }
 }

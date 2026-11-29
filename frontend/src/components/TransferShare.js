@@ -47,7 +47,7 @@ export default function TransferShare({ token }) {
     setMessage("");
     try {
       await navigator.share({
-        title: "Parcel file transfer",
+        title: "MaFolder file transfer",
         text: "Open this transfer to preview and download files.",
         url,
       });
@@ -67,7 +67,7 @@ export default function TransferShare({ token }) {
     );
     const anchor = document.createElement("a");
     anchor.href = objectUrl;
-    anchor.download = "parcel-transfer-qr.svg";
+    anchor.download = "mafolder-transfer-qr.svg";
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
   }

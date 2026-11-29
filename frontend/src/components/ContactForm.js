@@ -26,7 +26,7 @@ export default function ContactForm() {
       setError(error.status === 429 ? "Too many messages. Please wait a minute before trying again." : error.message);
     } finally { setBusy(false); }
   }
-  if (sent) return <div role="status" className="rounded-lg bg-violet-50 p-3 dark:bg-violet-950/50"><h3>Message received</h3><p>Your message is in the Parcel support inbox. The operator can use your email address to follow up.</p><button type="button" onClick={() => setSent(false)} className="mt-3 text-sm font-semibold text-violet-700 underline dark:text-violet-300">Send another message</button></div>;
+  if (sent) return <div role="status" className="rounded-lg bg-violet-50 p-3 dark:bg-violet-950/50"><h3>Message received</h3><p>Your message is in the MaFolder support inbox. The operator can use your email address to follow up.</p><button type="button" onClick={() => setSent(false)} className="mt-3 text-sm font-semibold text-violet-700 underline dark:text-violet-300">Send another message</button></div>;
   return <form onSubmit={submit} className="space-y-3">
     <label className="block text-sm font-medium">Your name<input name="name" autoComplete="name" required maxLength={100} className={field} /></label>
     <label className="block text-sm font-medium">Email address<input name="email" type="email" autoComplete="email" required maxLength={254} className={field} /></label>

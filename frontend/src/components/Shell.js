@@ -48,14 +48,14 @@ export default function Shell({ children }) {
       <aside className="flex items-center gap-3 border-b p-3 md:fixed md:inset-y-0 md:left-0 md:z-20 md:w-52 md:flex-col md:items-stretch md:border-r md:border-b-0 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <Link
           href="/"
-          aria-label="Parcel home"
+          aria-label="MaFolder home"
           className="flex shrink-0 items-center gap-2 text-2xl font-extrabold tracking-tight"
         >
           <span className="flex rounded-lg bg-violet-600 p-2 text-white">
             <Package size={23} />
           </span>
           <span className="hidden sm:inline">
-            parcel
+            MaFolder
             <span className="text-violet-600 dark:text-violet-400">.</span>
           </span>
         </Link>
@@ -183,7 +183,7 @@ export default function Shell({ children }) {
           {children}
         </main>
         <footer className="flex min-h-10 flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-3 py-3 text-xs text-slate-500 md:px-4 dark:border-slate-800 dark:text-slate-400 [&>span:nth-child(2)]:hidden xl:[&>span:nth-child(2)]:inline">
-          <span>© {new Date().getFullYear()} Parcel</span>
+          <span>© {new Date().getFullYear()} MaFolder</span>
           <span>Thoughtfully simple file sharing.</span>
           <nav aria-label="Resources" className="flex flex-wrap items-center gap-x-4 gap-y-3 [&_a]:hover:underline">
             <Link href="/about">About us</Link>

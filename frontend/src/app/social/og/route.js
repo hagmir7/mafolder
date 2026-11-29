@@ -8,9 +8,9 @@ export function GET() {
       <div tw="flex h-full w-full flex-col justify-between bg-slate-50 p-16 text-slate-900">
         <div tw="flex items-center text-5xl font-bold">
           <div tw="mr-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-600 text-white">
-            P
+            M
           </div>
-          parcel.
+          MaFolder.
         </div>
         <div tw="flex flex-col">
           <div tw="flex text-7xl font-bold leading-tight">

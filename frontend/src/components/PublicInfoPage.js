@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-export default function PublicInfoPage({ title, eyebrow = "PARCEL", intro, children, updated = false }) {
+export default function PublicInfoPage({ title, eyebrow = "MAFOLDER", intro, children, updated = false }) {
   return (
     <article className="mx-auto max-w-4xl space-y-4">
       <nav aria-label="Breadcrumb" className="flex gap-2 text-sm text-slate-500 dark:text-slate-400">

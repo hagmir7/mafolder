@@ -14,7 +14,7 @@ const inter = localFont({
 export const metadata = {
   metadataBase: new URL(site.url),
   applicationName: siteName,
-  title: { default: "Parcel | Private File Sharing", template: "%s | Parcel" },
+  title: { default: "MaFolder | Private File Sharing", template: "%s | MaFolder" },
   description: siteDescription,
   robots: privateRobots,
   referrer: "no-referrer",

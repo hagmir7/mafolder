@@ -1,4 +1,4 @@
-# Parcel
+# MaFolder
 
 Private file sharing and a transfer-based file manager, built with Laravel 13 (PHP 8.4) and Next.js 16 (JavaScript, React 19, Tailwind 4). Dependency lockfiles are included. The interface uses Uppy for direct S3 uploads, TanStack Query, React Hook Form and Zod.
 

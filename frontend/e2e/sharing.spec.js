@@ -215,7 +215,7 @@ test("QR, copy, native share and social links use only the transfer URL without 
   expect((await page.evaluate(() => window.__sharedTransfer)).url).toBe(link);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download QR code" }).click();
-  expect((await download).suggestedFilename()).toBe("parcel-transfer-qr.svg");
+  expect((await download).suggestedFilename()).toBe("mafolder-transfer-qr.svg");
   for (const name of ["WhatsApp", "Telegram", "Facebook", "X", "LinkedIn"]) {
     const button = page.getByRole("link", {
       name: `Share on ${name}`,

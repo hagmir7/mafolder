@@ -53,5 +53,5 @@ for(const route of routes){
  }
 }
 mkdirSync(root+'/docs',{recursive:true});
-writeFileSync(root+'/docs/openapi.json',JSON.stringify({openapi:'3.1.0',info:{title:'Parcel first-party REST API',version:'1.0.0',description:'Cookie-authenticated first-party application API. Initialize CSRF at /sanctum/csrf-cookie. Bytes are binary units. Private metadata must not be publicly cached.'},servers:[{url:'http://localhost:8000'}],paths,components:{securitySchemes:{session:{type:'apiKey',in:'cookie',name:'parcel_session'},guestManagement:{type:'apiKey',in:'header',name:'X-Management-Token'}},schemas}},null,2)+'\n');
+writeFileSync(root+'/docs/openapi.json',JSON.stringify({openapi:'3.1.0',info:{title:'MaFolder first-party REST API',version:'1.0.0',description:'Cookie-authenticated first-party application API. Initialize CSRF at /sanctum/csrf-cookie. Bytes are binary units. Private metadata must not be publicly cached.'},servers:[{url:'http://localhost:8000'}],paths,components:{securitySchemes:{session:{type:'apiKey',in:'cookie',name:'parcel_session'},guestManagement:{type:'apiKey',in:'header',name:'X-Management-Token'}},schemas}},null,2)+'\n');
 console.log(`Documented ${Object.values(paths).reduce((n,p)=>n+Object.keys(p).length,0)} operations from implemented routes.`);
