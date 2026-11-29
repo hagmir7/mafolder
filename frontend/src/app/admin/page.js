@@ -126,7 +126,7 @@ export default function Page() {
       )}
       <div className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         {rows.data?.data.length === 0 && (
-          <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+          <p className="mb-4 p-4 text-center text-sm leading-relaxed text-slate-500 dark:text-slate-400">
             No matching records.
           </p>
         )}
