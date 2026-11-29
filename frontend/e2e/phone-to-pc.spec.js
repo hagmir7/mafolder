@@ -35,7 +35,9 @@ test("phone scans the PC QR, uploads real bytes, and the PC opens and downloads 
     await expect(phone.getByRole("heading", { name: "Send files to your PC" })).toBeVisible();
     expect(new URL(phone.url()).hash).toBe("");
     expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(phone.getByRole("button", { name: "Browse files", exact: true })).toBeEnabled();
     await phone.getByLabel("Choose files").setInputFiles({ name: "phone-note.txt", mimeType: "text/plain", buffer: Buffer.from("Sent from the phone to the PC.") });
+    await expect(phone.getByText("phone-note.txt", { exact: true })).toBeVisible();
     await phone.getByLabel("Transfer title").fill("Files from my phone");
     await phone.getByRole("button", { name: "Send to PC", exact: true }).click();
     try {
@@ -55,6 +57,15 @@ test("phone scans the PC QR, uploads real bytes, and the PC opens and downloads 
     const download = await downloadEvent;
     expect(download.suggestedFilename()).toBe("phone-note.txt");
     expect(await readFile(await download.path(), "utf8")).toBe("Sent from the phone to the PC.");
+    const zipEvent = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download all as ZIP", exact: true }).click();
+    const zipDownload = await zipEvent;
+    expect(zipDownload.suggestedFilename()).toBe("Files from my phone.zip");
+    const zipBytes = await readFile(await zipDownload.path());
+    expect(zipBytes.subarray(0, 4).toString("hex")).toBe("504b0304");
+    expect(zipBytes.includes(Buffer.from("phone-note.txt"))).toBe(true);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Download ZIP", exact: true })).toBeVisible();
     const receivedUrl = page.url();
     const secondConnection = await openConnection(page);
     await phone.goto(secondConnection.link);

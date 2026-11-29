@@ -87,27 +87,48 @@ class PublicTransferController extends Controller
         return ['url' => $url, 'mime' => $f->mime, 'isolated' => true];
     }
 
-    public function archive(Request $r, string $token)
+    public function archive(Request $r, string $token, ObjectStorage $storage)
     {
         $t = $this->find($token);
         $this->access($r, $t);
 
-        return DB::transaction(function () use ($t, $r) {
-            Transfer::whereKey($t->id)->lockForUpdate()->first();
+        $inline = false;
+        DB::transaction(function () use ($t, $r, $storage, &$inline) {
+            $locked = Transfer::whereKey($t->id)->lockForUpdate()->firstOrFail();
+            $this->access($r, $locked);
             $a = DB::table('archives')->where('transfer_id', $t->id)->first();
-            if ($r->isMethod('post') && (! $a || $a->state === 'failed')) {
-                abort_if($t->files()->sum('verified_size') > config('sharing.archive_bytes'), 422, 'Transfer exceeds archive size limit.');
+            $stale = $a?->state === 'generating' && now()->subSeconds(max(300, config('sharing.job_timeout')) + 100)->gt($a->updated_at);
+            if ($r->isMethod('post') && $a?->state !== 'ready') {
+                abort_unless(class_exists(\ZipArchive::class), 503, 'ZIP downloads are unavailable. Please contact support to enable the PHP ZIP extension.');
+                $size = $t->files()->sum('verified_size');
+                abort_if($size > config('sharing.archive_bytes'), 422, 'Transfer exceeds archive size limit.');
+                $inline = $storage->local() && config('sharing.archive_sync_bytes') > 0 && $size <= config('sharing.archive_sync_bytes') && ($a?->state !== 'generating' || $stale);
+            }
+            if ($r->isMethod('post') && (! $a || $a->state === 'failed' || $stale)) {
                 if (! $a) {
                     DB::table('archives')->insert(['id' => Str::uuid(), 'transfer_id' => $t->id, 'state' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
                 } else {
                     DB::table('archives')->where('id', $a->id)->update(['state' => 'queued', 'updated_at' => now()]);
                 }
+                if (! $inline) {
+                    DB::afterCommit(fn () => BuildArchive::dispatch($t->id));
+                }
+            } elseif ($r->isMethod('post') && ! $inline && $a?->state === 'queued' && now()->subSeconds(90)->gt($a->updated_at)) {
+                DB::table('archives')->where('id', $a->id)->update(['updated_at' => now()]);
                 DB::afterCommit(fn () => BuildArchive::dispatch($t->id));
             }
-            $a = DB::table('archives')->where('transfer_id', $t->id)->first();
-
-            return ['state' => $a?->state ?? 'not_requested'];
         });
+        if ($inline) {
+            try {
+                BuildArchive::dispatchSync($t->id);
+            } catch (\Throwable $e) {
+                report($e);
+                abort(503, 'ZIP preparation failed. Please retry or download the files individually.');
+            }
+        }
+        $a = DB::table('archives')->where('transfer_id', $t->id)->first();
+
+        return ['state' => $a?->state ?? 'not_requested', 'delayed' => $a && in_array($a->state, ['queued', 'generating']) && now()->subSeconds(90)->gt($a->updated_at)];
     }
 
     public function report(Request $r, string $token)

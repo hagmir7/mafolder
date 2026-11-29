@@ -13,6 +13,7 @@ return [
     'multipart_threshold' => (int) env('UPLOAD_MULTIPART_THRESHOLD', env('FILESYSTEM_DISK', 'local') === 'local' ? 8 * 1024 ** 2 : 32 * 1024 ** 2),
     'url_seconds' => 120, 'upload_hours' => 6,
     'archive_bytes' => (int) env('ARCHIVE_MAX_BYTES', 10 * 1024 ** 3),
+    'archive_sync_bytes' => (int) env('ARCHIVE_SYNC_MAX_BYTES', 32 * 1024 ** 2),
     'temp_bytes' => (int) env('TEMP_MAX_BYTES', 24 * 1024 ** 3),
     'event_days' => 30,
     'job_timeout' => (int) env('SHARING_JOB_TIMEOUT', env('FILESYSTEM_DISK', 'local') === 'local' ? 240 : 7200),

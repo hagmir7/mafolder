@@ -1,0 +1,77 @@
+name: Deploy production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mafolder-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.PRODUCTION_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    environment: production
+    env:
+      SSH_HOST: ${{ secrets.PRODUCTION_SSH_HOST }}
+      SSH_USER: ${{ secrets.PRODUCTION_SSH_USER }}
+      SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+      SSH_PORT: ${{ vars.PRODUCTION_SSH_PORT || '22' }}
+      APP_PATH: ${{ vars.PRODUCTION_APP_PATH || '/home/agha6919/public_html/mafolder' }}
+      NODE_ACTIVATE: ${{ vars.PRODUCTION_NODE_ACTIVATE }}
+      PHP_BINARY: ${{ vars.PRODUCTION_PHP_BINARY || 'php' }}
+      COMPOSER_BINARY: ${{ vars.PRODUCTION_COMPOSER_BINARY || 'composer' }}
+      NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.subc.in' }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://subc.in' }}
+      DEPLOY_SHA: ${{ github.sha }}
+    steps:
+      - name: Configure SSH and deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing $name. Configure the production SSH secrets before deployment."
+              exit 1
+            fi
+          done
+          [[ "$SSH_PORT" =~ ^[0-9]+$ ]] || { echo '::error::Invalid SSH port'; exit 1; }
+          [[ "$SSH_HOST" =~ ^[a-zA-Z0-9.-]+$ && "$SSH_USER" =~ ^[a-zA-Z0-9_-]+$ ]] || { echo '::error::Invalid SSH host or user'; exit 1; }
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          chmod 700 "$ssh_dir"
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > "$ssh_dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" | tr -d '\r' > "$ssh_dir/known_hosts"
+          chmod 600 "$ssh_dir/key" "$ssh_dir/known_hosts"
+          printf -v remote_command 'bash -s -- %q %q %q %q %q %q %q' \
+            "$APP_PATH" "$DEPLOY_SHA" "$NODE_ACTIVATE" "$PHP_BINARY" "$COMPOSER_BINARY" "$NEXT_PUBLIC_API_URL" "$SITE_URL"
+          ssh -T -p "$SSH_PORT" -i "$ssh_dir/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" -o ConnectTimeout=20 \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+            "$SSH_USER@$SSH_HOST" "$remote_command" <<'REMOTE'
+          set -euo pipefail
+          app_path=$1
+          deploy_sha=$2
+          export NODE_ACTIVATE=$3 PHP_BINARY=$4 COMPOSER_BINARY=$5 NEXT_PUBLIC_API_URL=$6 SITE_URL=$7
+          cd -- "$app_path"
+          [[ "$(pwd -P)" == "$(git rev-parse --show-toplevel)" ]] || { echo 'APP_PATH must be the Git repository root.'; exit 1; }
+          [[ "$(git branch --show-current)" == main ]] || { echo 'Production must be on the main branch.'; exit 1; }
+          exec 9>"$(git rev-parse --git-path mafolder-deploy.lock)"
+          flock -n 9 || { echo 'Another deployment is running.'; exit 1; }
+          [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo 'Tracked files have local changes. Commit or resolve them before deploying.'; exit 1; }
+          git fetch origin main
+          if [[ "$(git rev-parse origin/main)" != "$deploy_sha" ]]; then
+            echo 'A newer main commit exists; its workflow will deploy instead.'
+            exit 0
+          fi
+          git pull --ff-only origin main
+          bash scripts/deploy-production.sh
+          REMOTE

@@ -172,6 +172,93 @@ class LocalStorageTest extends TestCase
         Queue::assertPushed(GeneratePreview::class);
     }
 
+    public function test_small_local_zip_is_built_and_downloadable_without_a_queue_worker(): void
+    {
+        Queue::fake()->except([BuildArchive::class]);
+        [, $file] = $this->uploaded(['download_limit' => 1]);
+        $this->scan($file, true);
+        $base = '/api/v1/public/'.$file->transfer->token;
+
+        $this->postJson($base.'/archive')->assertOk()->assertJsonPath('state', 'ready');
+        $this->assertSame(0, $file->transfer->fresh()->download_count);
+        $this->assertDatabaseHas('archives', ['transfer_id' => $file->transfer_id, 'state' => 'ready']);
+        $key = 'archives/'.$file->transfer_id.'.zip';
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open(Storage::disk('local')->path($key)));
+        $this->assertSame(self::CONTENT, $zip->getFromName('hello.txt'));
+        $zip->close();
+        $url = $this->postJson($base.'/downloads/archive', ['idempotency_key' => (string) Str::uuid()])->assertOk()->json('url');
+        $this->get($url)->assertOk()->assertDownload($file->transfer->title.'.zip');
+        $this->assertSame(1, $file->transfer->fresh()->download_count);
+        $this->postJson($base.'/downloads/archive', ['idempotency_key' => (string) Str::uuid()])->assertGone();
+        Queue::assertNotPushed(BuildArchive::class);
+    }
+
+    #[TestWith(['queued'])]
+    #[TestWith(['generating'])]
+    public function test_small_stalled_zip_can_recover_without_the_old_queue_worker(string $state): void
+    {
+        Queue::fake()->except([BuildArchive::class]);
+        [, $file] = $this->uploaded();
+        $this->scan($file, true);
+        DB::table('archives')->insert(['id' => (string) Str::uuid(), 'transfer_id' => $file->transfer_id, 'state' => $state, 'created_at' => now()->subMinutes(10), 'updated_at' => now()->subMinutes(10)]);
+        $path = '/api/v1/public/'.$file->transfer->token.'/archive';
+
+        $this->getJson($path)->assertOk()->assertJsonPath('delayed', true);
+        $this->postJson($path)->assertOk()->assertJsonPath('state', 'ready')->assertJsonPath('delayed', false);
+        $this->assertSame(1, DB::table('archives')->where('transfer_id', $file->transfer_id)->count());
+        Queue::assertNotPushed(BuildArchive::class);
+    }
+
+    public function test_large_local_zip_is_queued_and_reports_a_delay_without_duplicate_jobs(): void
+    {
+        $this->freezeTime();
+        config(['sharing.archive_sync_bytes' => 1]);
+        [, $file] = $this->uploaded();
+        $this->scan($file, true);
+        $path = '/api/v1/public/'.$file->transfer->token.'/archive';
+
+        $this->postJson($path)->assertOk()->assertJsonPath('state', 'queued')->assertJsonPath('delayed', false);
+        $this->postJson($path)->assertOk()->assertJsonPath('state', 'queued');
+        Queue::assertPushed(BuildArchive::class, 1);
+        $this->travel(91)->seconds();
+        $this->getJson($path)->assertOk()->assertJsonPath('delayed', true);
+        $this->postJson($path)->assertOk()->assertJsonPath('state', 'queued')->assertJsonPath('delayed', false);
+        Queue::assertPushed(BuildArchive::class, 2);
+        $this->assertSame(0, $file->transfer->fresh()->download_count);
+    }
+
+    public function test_failed_small_zip_can_be_retried_after_its_source_is_restored(): void
+    {
+        Queue::fake()->except([BuildArchive::class]);
+        [, $file] = $this->uploaded();
+        $this->scan($file, true);
+        Storage::disk('local')->delete($file->object_key);
+        $path = '/api/v1/public/'.$file->transfer->token.'/archive';
+
+        $this->postJson($path)->assertStatus(503)->assertJsonPath('message', 'ZIP preparation failed. Please retry or download the files individually.');
+        $this->assertDatabaseHas('archives', ['transfer_id' => $file->transfer_id, 'state' => 'failed']);
+        Storage::disk('local')->assertMissing('archives/'.$file->transfer_id.'.zip');
+        Storage::disk('local')->put($file->object_key, self::CONTENT);
+        $this->postJson($path)->assertOk()->assertJsonPath('state', 'ready');
+        $this->assertSame(0, $file->transfer->fresh()->download_count);
+        Queue::assertNotPushed(BuildArchive::class);
+    }
+
+    public function test_zip_preparation_requires_the_password_and_rejects_expired_transfers(): void
+    {
+        [, $file] = $this->uploaded(['password' => 'recipient-password']);
+        $this->scan($file, true);
+        $base = '/api/v1/public/'.$file->transfer->token;
+
+        $this->postJson($base.'/archive')->assertStatus(423);
+        $this->assertDatabaseMissing('archives', ['transfer_id' => $file->transfer_id]);
+        $this->postJson($base.'/unlock', ['password' => 'recipient-password'])->assertOk();
+        $file->transfer->update(['expires_at' => now()->subMinute()]);
+        $this->postJson($base.'/archive')->assertGone();
+        Queue::assertNotPushed(BuildArchive::class);
+    }
+
     public function test_local_zip_generation_and_deletion_use_private_storage(): void
     {
         [, $file] = $this->uploaded();

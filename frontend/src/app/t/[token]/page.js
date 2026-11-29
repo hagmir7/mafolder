@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState, useRef } from "react";
+import { use, useState, useRef, useEffect, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FileText,
@@ -23,6 +23,11 @@ export default function Page({ params }) {
     [report, setReport] = useState(false),
     [zipRequested, setZipRequested] = useState(false);
   const keys = useRef({});
+  const downloadZipWhenReady = useRef(false);
+  useEffect(() => {
+    downloadZipWhenReady.current = false;
+    setZipRequested(false);
+  }, [token]);
   const qc = useQueryClient();
   const transfer = useQuery({
     queryKey: ["public", token],
@@ -34,9 +39,11 @@ export default function Page({ params }) {
   const archive = useQuery({
     queryKey: ["archive", token],
     queryFn: () => api(`public/${token}/archive`),
-    enabled: zipRequested,
+    enabled: transfer.data?.data?.state === "ready",
+    retry: false,
+    refetchIntervalInBackground: true,
     refetchInterval: (q) =>
-      ["queued", "generating"].includes(q.state.data?.state) ? 3000 : false,
+      [410, 423].includes(q.state.error?.status) ? false : ["queued", "generating"].includes(q.state.data?.state) ? 3000 : false,
   });
   async function unlock(e) {
     e.preventDefault();
@@ -56,7 +63,7 @@ export default function Page({ params }) {
       setError(e.message);
     }
   }
-  async function download(target) {
+  const download = useCallback(async (target) => {
     setError("");
     setBusy(target);
     try {
@@ -85,7 +92,14 @@ export default function Page({ params }) {
     } finally {
       setBusy("");
     }
-  }
+  }, [token, qc]);
+  useEffect(() => {
+    if (archive.data?.state === "ready" && downloadZipWhenReady.current) {
+      downloadZipWhenReady.current = false;
+      void download("archive");
+    }
+    if (archive.data?.state === "failed" || archive.error) downloadZipWhenReady.current = false;
+  }, [archive.data?.state, archive.error, download]);
   async function showPreview(f) {
     setError("");
     try {
@@ -101,16 +115,23 @@ export default function Page({ params }) {
   }
   async function zip() {
     setError("");
+    setNotice("");
+    setBusy("zip");
     try {
-      await api(`public/${token}/archive`, {
+      const result = await api(`public/${token}/archive`, {
         method: "POST",
       });
+      downloadZipWhenReady.current = true;
       setZipRequested(true);
+      qc.setQueryData(["archive", token], result);
       qc.invalidateQueries({
         queryKey: ["archive", token],
       });
     } catch (e) {
+      downloadZipWhenReady.current = false;
       setError(e.message);
+    } finally {
+      setBusy("");
     }
   }
   const protectedPage = transfer.error?.status === 423;
@@ -274,15 +295,12 @@ export default function Page({ params }) {
             <button
               className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
               disabled={
-                zipRequested &&
-                ["queued", "generating"].includes(archive.data?.state)
+                !!busy || !!limited || (["queued", "generating"].includes(archive.data?.state) && !archive.data?.delayed && !archive.error)
               }
               onClick={zip}
             >
               <Archive size={17} />
-              {zipRequested
-                ? `ZIP: ${archive.data?.state || "queued"}`
-                : "Prepare download as ZIP"}
+              {busy === "zip" ? "Preparing ZIP…" : archive.data?.state === "failed" || archive.data?.delayed ? "Retry ZIP preparation" : ["queued", "generating"].includes(archive.data?.state) ? "Preparing ZIP…" : "Download all as ZIP"}
             </button>
           )}
           <button
@@ -293,6 +311,8 @@ export default function Page({ params }) {
             Report abuse
           </button>
         </div>
+        {["queued", "generating"].includes(archive.data?.state) && <p role="status" className="mb-3 text-sm text-slate-500 dark:text-slate-400">{archive.data?.delayed ? "ZIP preparation is taking longer than usual. You can retry preparation or download files individually. If this continues, contact support." : zipRequested ? "Your ZIP is being prepared. Keep this page open; the download will start when it is ready." : "Your ZIP is being prepared. Download ZIP will appear here when it is ready."}</p>}
+        {archive.data?.state === "failed" && <p role="alert" className="mb-3 text-sm text-rose-700 dark:text-rose-300">ZIP preparation failed. Retry preparation or download files individually.</p>}
         <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
           Each file or ZIP download authorization uses one download. Previews
           and ZIP preparation do not.{" "}

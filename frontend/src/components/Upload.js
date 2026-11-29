@@ -49,6 +49,17 @@ export default function Upload({ pairing = null }) {
   const input = useRef();
   const sessionRef = useRef();
   const activeUppy = useRef();
+  const progressArea = useRef();
+  useEffect(() => {
+    if ((!busy && !success) || !window.matchMedia("(max-width: 767px)").matches) return;
+    const frame = requestAnimationFrame(() => {
+      progressArea.current?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+        block: "start",
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [busy, success]);
   const caps = useQuery({
     queryKey: ["capabilities"],
     queryFn: () => api("capabilities"),
@@ -330,7 +341,7 @@ export default function Upload({ pairing = null }) {
   }
   if (success)
     return (
-      <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 text-center [&>svg]:mx-auto [&>svg]:mb-3 [&>svg]:text-violet-500 [&>input]:my-3">
+      <div ref={progressArea} className="scroll-mt-3 rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 text-center [&>svg]:mx-auto [&>svg]:mb-3 [&>svg]:text-violet-500 [&>input]:my-3">
         <CheckCircle2 size={52} />
         <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
           {pairing ? "Your files are uploaded" : "Ready to share a little something?"}
@@ -428,7 +439,8 @@ export default function Upload({ pairing = null }) {
       )}
       <form onSubmit={handleSubmit(create)}>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]">
-          <section>
+          <section ref={progressArea} aria-label="Transfer upload" className="scroll-mt-3">
+            {busy && <p role="status" className="mb-3 rounded-lg bg-violet-50 p-3 text-sm text-violet-800 dark:bg-violet-950/50 dark:text-violet-200">{session ? "Uploading your files. Keep this tab open until your link is ready." : "Preparing your transfer. Your upload progress will appear here."}</p>}
             <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
               <div className="mb-3 flex items-center justify-between gap-2 [&>h2]:mb-0 [&>h2]:text-sm">
                 <h2 className="mb-2 text-base font-semibold tracking-tight">
@@ -667,6 +679,22 @@ export default function Upload({ pairing = null }) {
           </section>
         </div>
       </form>
+      {!session && <section aria-labelledby="quick-guide-title" className="mt-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 id="quick-guide-title" className="text-base font-semibold">How to use MaFolder</h2>
+          <Link href="/how-it-works" className="text-sm font-medium text-violet-600 hover:underline dark:text-violet-400">Read the complete guide</Link>
+        </div>
+        <ol className="grid gap-3 sm:grid-cols-3">
+          {[
+            ["Choose your files", "Tap Browse files or drag files into the upload area."],
+            ["Create your transfer", "Set an expiry and optional password, then watch the upload progress. Keep this tab open until it finishes."],
+            [pairing ? "Receive on your PC" : "Share your link", pairing ? "Your connected PC opens the file list automatically. Choose a file to download." : "Copy the link, share its QR code, or send it through your preferred app. Send any password separately."],
+          ].map(([title, description], index) => <li key={title} className="flex items-start gap-2">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-violet-50 text-xs font-semibold text-violet-700 dark:bg-violet-950 dark:text-violet-300">{index + 1}</span>
+            <div><h3 className="text-sm font-semibold">{title}</h3><p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{description}</p></div>
+          </li>)}
+        </ol>
+      </section>}
       <div className="my-5 grid gap-4 sm:grid-cols-3">
         {[
           [

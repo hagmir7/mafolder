@@ -64,6 +64,50 @@ ClamAV is not required when `MALWARE_SCANNING_ENABLED=false`. Preparation runs i
 
 Build the Next.js frontend on the hosting platform with `NEXT_PUBLIC_API_URL` and `SITE_URL` set to the public HTTPS origins. Copy `.next/static` into `.next/standalone/.next/static` and `public` into `.next/standalone/public` if present. Set cPanel's application startup file to the included `frontend/server.js`, then restart the application. Application source should live outside the domain document root; the API domain must point only to `backend/public`.
 
+### Automatic deployment to o2switch
+
+`.github/workflows/deploy-production.yml` deploys pushes to `main` and also supports **Actions → Deploy production → Run workflow**. It connects using SSH, fast-forwards the existing production checkout, installs Composer dependencies, runs `npm ci` and the Webpack production build, copies standalone assets, clears Laravel caches, runs migrations, initializes private storage, caches configuration, restarts queue workers, touches `frontend/tmp/restart.txt` for Passenger, processes pending queue jobs once, and checks the frontend and API URLs. Concurrent deployments are serialized. Local edits to tracked production files stop deployment rather than being overwritten. The production `.env` files, database, and uploaded files remain on the server.
+
+Before the first deployment:
+
+1. Confirm the server checkout is on `main` with an `origin` remote that can pull without a password prompt. Private repositories need a separate read-only GitHub deploy key on the server. Resolve any tracked-file edits before enabling automation. Keep your normal database backups: deployments run forward migrations with `--force`; they do not roll back migrations automatically.
+2. Create a dedicated SSH key for deployment and authorize its **public** key for the cPanel account. Store the unencrypted private key only in GitHub Actions secrets. Do not use or commit your cPanel password.
+3. In [repository Actions secrets](https://github.com/hagmir7/mafolder/settings/secrets/actions), add the following repository secrets (or secrets in a GitHub environment named `production`):
+
+| Secret | Value |
+| --- | --- |
+| `PRODUCTION_SSH_HOST` | Your actual o2switch SSH hostname from the hosting account, without `https://` |
+| `PRODUCTION_SSH_USER` | `agha6919` |
+| `PRODUCTION_SSH_KEY` | The complete private deployment key, including its BEGIN/END lines |
+| `PRODUCTION_SSH_KNOWN_HOSTS` | Verified SSH host-key entries for that hostname and port |
+
+Obtain host-key entries with `ssh-keyscan -p 22 YOUR_SSH_HOST`, verify their fingerprints through a trusted existing connection or the hosting provider, then store the verified entries in `PRODUCTION_SSH_KNOWN_HOSTS`. The workflow requires host-key verification.
+
+4. In [repository Actions variables](https://github.com/hagmir7/mafolder/settings/variables/actions), set `PRODUCTION_NODE_ACTIVATE` to the activation-file path shown by **cPanel → Setup Node.js App**. For example, if cPanel shows `source /home/agha6919/nodevenv/public_html/mafolder/frontend/22/bin/activate && cd ...`, enter only `/home/agha6919/nodevenv/public_html/mafolder/frontend/22/bin/activate`. Use the exact path from your account. This is required unless Node 22 and npm are already available to non-interactive SSH sessions.
+
+| Optional variable | Default |
+| --- | --- |
+| `PRODUCTION_SSH_PORT` | `22` |
+| `PRODUCTION_APP_PATH` | `/home/agha6919/public_html/mafolder` |
+| `PRODUCTION_PHP_BINARY` | `php` (set the full PHP CLI path if necessary) |
+| `PRODUCTION_COMPOSER_BINARY` | `composer` |
+| `NEXT_PUBLIC_API_URL` | `https://api.subc.in` |
+| `SITE_URL` | `https://subc.in` |
+| `PRODUCTION_RUNNER` | `ubuntu-latest` (or the unique label of your Linux runner with an authorized fixed IP) |
+
+Other frontend settings, including operator name, support email, and indexing, are read from the existing frontend production environment files. cPanel runtime variables alone are not available to an SSH build; put build settings in `frontend/.env.production` on the server. Keep `frontend/server.js` as the cPanel startup file. PHP CLI must have ZIP enabled. The script does not change application keys or storage drivers.
+
+**o2switch SSH networking:** o2switch requires the connecting IP to be authorized through cPanel's SSH authorization tool. Standard GitHub-hosted runners change IP addresses, so secrets alone do not guarantee SSH access. For unattended deployments, use a Linux runner with a fixed IP authorized by o2switch and set its unique label in `PRODUCTION_RUNNER`, or arrange a supported runner-access solution with o2switch. See [o2switch SSH access](https://faq.o2switch.fr/guides/webmastering/connexion-ssh/) and [Node.js environment activation](https://faq.o2switch.fr/cpanel/logiciels/hebergement-nodejs-multi-version/).
+
+Keep recurring queue and scheduler jobs configured in **cPanel → Cron Jobs**. Deployment only drains the queue once; it cannot process files uploaded later. For this installation, use these two commands every minute, replacing `PHP84` with your full PHP CLI path:
+
+```cron
+* * * * * cd /home/agha6919/public_html/mafolder/backend && flock -n storage/framework/mafolder-queue.lock PHP84 artisan queue:work --stop-when-empty --max-time=50 --timeout=240 --tries=3 >> storage/logs/queue-worker.log 2>&1
+* * * * * cd /home/agha6919/public_html/mafolder/backend && PHP84 artisan schedule:run >> storage/logs/scheduler.log 2>&1
+```
+
+The deployment worker uses the same queue lock as this cron example. Keep `DB_QUEUE_RETRY_AFTER` greater than the worker timeout (for example `350` with `240`). ZIPs up to `ARCHIVE_SYNC_MAX_BYTES` (default 32 MiB) on local storage can prepare without a worker; larger ZIPs, previews, notifications, and deletion still need queue processing.
+
 Use PHP 8.4 with PDO MySQL/SQLite, fileinfo, mbstring, GD, ZIP, intl, curl, and OpenSSL; Composer 2; Node 22; MySQL 8.4; and SMTP. Redis, S3-compatible storage, and ClamAV are optional according to the chosen configuration. Copy env examples, configure reachable service hosts, then:
 
 ```sh

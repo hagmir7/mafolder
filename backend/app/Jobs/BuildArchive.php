@@ -44,30 +44,37 @@ class BuildArchive implements ShouldQueue
             return;
         }
         $size = $t->files->sum('verified_size');
-        if ($size > config('sharing.archive_bytes') || $size * 2 > config('sharing.temp_bytes') || disk_free_space(sys_get_temp_dir()) < $size * 2 + 104857600) {
+        $temporaryBytes = $size * ($storage->local() ? 1 : 2);
+        if ($size > config('sharing.archive_bytes') || $temporaryBytes > config('sharing.temp_bytes') || disk_free_space(sys_get_temp_dir()) < $temporaryBytes + 104857600) {
             throw new \RuntimeException('Archive temporary disk budget exceeded.');
         }
         DB::table('archives')->where('id', $a->id)->update(['state' => 'generating', 'updated_at' => now()]);
         $path = tempnam(sys_get_temp_dir(), 'zip-');
         $sources = [];
-        $zip = new \ZipArchive;
         $names = new ArchiveNames;
         try {
+            $zip = new \ZipArchive;
             if ($zip->open($path, \ZipArchive::OVERWRITE) !== true) {
                 throw new \RuntimeException('Cannot open ZIP.');
             }
             foreach ($t->files as $f) {
-                $local = tempnam(sys_get_temp_dir(), 'source-');
-                $sources[] = $local;
-                $in = $storage->disk()->readStream($f->object_key);
-                $out = fopen($local, 'wb');
-                try {
-                    stream_copy_to_stream($in, $out);
-                } finally {
-                    fclose($in);
-                    fclose($out);
+                if ($storage->local()) {
+                    $local = $storage->disk()->path($f->object_key);
+                } else {
+                    $local = tempnam(sys_get_temp_dir(), 'source-');
+                    $sources[] = $local;
+                    $in = $storage->disk()->readStream($f->object_key);
+                    $out = fopen($local, 'wb');
+                    try {
+                        stream_copy_to_stream($in, $out);
+                    } finally {
+                        fclose($in);
+                        fclose($out);
+                    }
                 }
-                $zip->addFile($local, $names->unique($f->name));
+                if (! is_file($local) || filesize($local) !== (int) $f->verified_size || ! $zip->addFile($local, $names->unique($f->name))) {
+                    throw new \RuntimeException('Cannot add a file to the ZIP.');
+                }
             }
             if (! $zip->close()) {
                 throw new \RuntimeException('ZIP creation failed.');
@@ -75,12 +82,15 @@ class BuildArchive implements ShouldQueue
             $key = 'archives/'.$t->id.'.zip';
             $stream = fopen($path, 'rb');
             try {
-                $storage->disk()->put($key, $stream);
+                if (! $storage->disk()->put($key, $stream)) {
+                    throw new \RuntimeException('Cannot save the ZIP.');
+                }
             } finally {
                 fclose($stream);
             }
             DB::table('archives')->where('id', $a->id)->update(['state' => 'ready', 'object_key' => $key, 'updated_at' => now()]);
         } finally {
+            unset($zip);
             @unlink($path);
             foreach ($sources as $local) {
                 @unlink($local);
