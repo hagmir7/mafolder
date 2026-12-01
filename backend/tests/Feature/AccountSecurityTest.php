@@ -51,9 +51,14 @@ class AccountSecurityTest extends TestCase
         $this->patchJson('/api/v1/auth/profile', ['current_password' => 'wrong', 'password' => 'a-new-secure-password', 'password_confirmation' => 'a-new-secure-password'])->assertUnprocessable();
     }
 
-    public function test_file_limit_reflects_scanner_capacity(): void
+    public function test_guests_can_upload_five_gib_but_cannot_exceed_the_file_or_transfer_limit(): void
     {
-        $this->getJson('/api/v1/capabilities')->assertOk()->assertJsonPath('max_file_bytes', 1900 * 1024 ** 2);
-        $this->postJson('/api/v1/transfers', ['title' => 'Too large', 'files' => [['name' => 'big.bin', 'size' => 2 * 1024 ** 3]]])->assertUnprocessable();
+        $limit = 5 * 1024 ** 3;
+        $this->getJson('/api/v1/capabilities')->assertOk()->assertJsonPath('max_file_bytes', $limit)->assertJsonPath('max_bytes', $limit);
+        $this->postJson('/api/v1/transfers', ['files' => [['name' => 'big.bin', 'size' => $limit]]])->assertCreated();
+        $this->postJson('/api/v1/transfers', ['files' => [['name' => 'too-big.bin', 'size' => $limit + 1]]])->assertUnprocessable()->assertJsonValidationErrors('files.0.size');
+        $this->postJson('/api/v1/transfers', ['files' => [['name' => 'first.bin', 'size' => $limit], ['name' => 'second.bin', 'size' => 1]]])->assertUnprocessable();
+        $this->assertDatabaseCount('transfers', 1);
+        $this->assertDatabaseCount('storage_reservations', 1);
     }
 }

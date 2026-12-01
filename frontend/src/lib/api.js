@@ -10,6 +10,7 @@ export class ApiError extends Error {
 export async function api(path, options = {}) {
   const { management, ...rest } = options;
   const method = rest.method || "GET";
+  const mutating = !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase());
   // Establish one session before concurrent metadata requests can issue competing cookies.
   if (!csrf)
     csrf = fetch(`${API}/sanctum/csrf-cookie`, {
@@ -39,9 +40,9 @@ export async function api(path, options = {}) {
     credentials: "include",
     headers: {
       Accept: "application/json",
-      "Content-Type": "application/json",
-      "X-Requested-With": "XMLHttpRequest",
-      ...(xsrf
+      ...(rest.body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(mutating ? { "X-Requested-With": "XMLHttpRequest" } : {}),
+      ...(mutating && xsrf
         ? {
             "X-XSRF-TOKEN": xsrf,
           }

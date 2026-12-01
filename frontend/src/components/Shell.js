@@ -16,6 +16,7 @@ import {
   LogOut,
   Link2,
   Smartphone,
+  Mail,
 } from "lucide-react";
 import { api, bytes } from "@/lib/api";
 import PageTransition from "@/components/PageTransition";
@@ -42,6 +43,7 @@ export default function Shell({ children }) {
   const links = [
     ["/", Plus, "New transfer"],
     ["/phone-to-pc", Smartphone, "Phone to PC"],
+    ["/send-by-email", Mail, "Send by email"],
     ["/dashboard", LayoutDashboard, "Overview"],
     ["/files", FolderOpen, "My files"],
     ["/manage", Link2, "Guest transfers"],
@@ -142,19 +144,21 @@ export default function Shell({ children }) {
               </div>
             </>
           ) : (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-800 dark:bg-slate-950 [&>svg]:mb-2 [&>svg]:text-violet-500 [&>strong]:block [&>p]:my-2 [&>p]:text-xs [&>p]:leading-relaxed [&>p]:text-slate-500 dark:[&>p]:text-slate-400">
-              <div className="flex gap-2">
-                  <Shield size={23} />
-                  <strong>A space of your own</strong>
+            <div className="rounded-xl border border-violet-100 bg-gradient-to-br from-violet-50 via-white to-white p-3 dark:border-violet-900/60 dark:from-violet-950/40 dark:via-slate-900 dark:to-slate-900">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-600 dark:bg-violet-900/50 dark:text-violet-300">
+                  <FolderOpen size={16} aria-hidden="true" />
+                </span>
+                <strong className="text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Your workspace</strong>
               </div>
-              <p>
-                Create an account to keep your transfers organized for longer.
+              <p className="mt-2 mb-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                Find your transfers and manage shared links, all in one place.
               </p>
               <Link
-                className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-violet-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 dark:bg-violet-500 dark:hover:bg-violet-400"
                 href="/register"
               >
-                <UserPlus size={16} aria-hidden="true" />Create free account
+                <UserPlus size={15} className="shrink-0" aria-hidden="true" />Create free account
               </Link>
             </div>
           )}

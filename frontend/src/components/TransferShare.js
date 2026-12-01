@@ -89,7 +89,7 @@ export default function TransferShare({ token }) {
       </h2>
       {url ? (
         <div className="flex flex-col gap-4 sm:flex-row">
-          <div className="flex shrink-0 flex-col items-center gap-2 self-start">
+          <div className="hidden shrink-0 flex-col items-center gap-2 self-start sm:flex">
             <div className="rounded-lg border border-slate-200 bg-white p-2">
               <QRCodeSVG
                 ref={qr}

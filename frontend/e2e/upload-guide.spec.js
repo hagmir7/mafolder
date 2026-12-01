@@ -37,7 +37,8 @@ test("mobile transfer creation scrolls from the submit button to upload progress
       return box && box.y >= 0 && box.y + box.height < 844;
     }).toBe(true);
     await expect(page.getByRole("status")).toContainText("Uploading your files");
-    await expect(page.getByRole("progressbar", { name: "Overall upload progress", exact: true })).toBeVisible();
+    await expect(page.getByRole("progressbar", { name: "mobile.txt upload progress", exact: true })).toBeVisible();
+    await expect(page.getByRole("progressbar", { name: "Overall upload progress", exact: true })).toHaveCount(0);
     await expect(page.locator("#transfer-details")).not.toBeVisible();
     await expect(page.getByRole("button", { name: "View transfer settings" })).toHaveAttribute("aria-expanded", "false");
     await page.getByRole("button", { name: "View transfer settings" }).click();

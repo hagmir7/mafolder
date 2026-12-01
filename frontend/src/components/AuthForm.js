@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import ActionButton from "@/components/ActionButton";
 import { LogIn, UserPlus, KeyRound, Mail, UserRound, LockKeyhole, Eye, EyeOff, ArrowRight, ArrowLeft, FolderOpen, Link2, RotateCcw, Check, CircleAlert, CheckCircle2, Package } from "lucide-react";
@@ -16,6 +17,7 @@ const titles = {
   reset: "A fresh start.",
 };
 export default function AuthForm({ mode }) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const [error, setError] = useState(""),
     [message, setMessage] = useState("");
@@ -60,6 +62,9 @@ export default function AuthForm({ mode }) {
     if (email) setValue("email", email);
     setShowPassword(false);
   }, [mode, setValue]);
+  useEffect(() => {
+    if (accountMode) router.prefetch(new URLSearchParams(location.search).get("next") === "/send-by-email" ? "/send-by-email" : "/dashboard");
+  }, [accountMode, router]);
   async function submit(values) {
     setError("");
     let credentialsAccepted = false;
@@ -92,7 +97,8 @@ export default function AuthForm({ mode }) {
           throw new Error("Your login session could not be confirmed. Try a private window or clear this site's cookies.");
         }
         queryClient.setQueryData(["me"], session);
-        location.href = "/dashboard";
+        void queryClient.invalidateQueries({ queryKey: ["capabilities"] });
+        router.replace(params.get("next") === "/send-by-email" ? "/send-by-email" : "/dashboard");
       } else setMessage(result.message);
     } catch (e) {
       setError(credentialsAccepted && e.status === 401

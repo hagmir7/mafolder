@@ -39,7 +39,8 @@ const schema = z.object({
   download_limit: z.string(),
   notify: z.boolean(),
 });
-export default function Upload({ pairing = null }) {
+export default function Upload({ pairing = null, embedded = false, onComplete }) {
+  const ReadyHeading = embedded ? "h2" : "h1";
   const [files, setFiles] = useState([]),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -101,6 +102,9 @@ export default function Upload({ pairing = null }) {
   useEffect(() => {
     if (caps.data) setValue("days", caps.data.default_days);
   }, [caps.data, setValue]);
+  useEffect(() => {
+    onComplete?.(success);
+  }, [success, onComplete]);
   async function select(list) {
     setError("");
     const newFiles = Array.from(list);
@@ -141,7 +145,7 @@ export default function Upload({ pairing = null }) {
       onBeforeFileAdded: (file) => (file.meta.serverId ? file : false),
     });
     uploader.use(AwsS3, {
-      limit: 3,
+      limit: 6,
       retryDelays: [
         0,
         1000 + Math.random() * 500,
@@ -345,9 +349,9 @@ export default function Upload({ pairing = null }) {
     return (
       <div ref={progressArea} className="scroll-mt-20 rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 text-center [&>svg]:mx-auto [&>svg]:mb-3 [&>svg]:text-violet-500 [&>input]:my-3">
         <CheckCircle2 size={52} />
-        <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
+        <ReadyHeading className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
           {pairing ? "Your files are uploaded" : "Ready to share a little something?"}
-        </h1>
+        </ReadyHeading>
         <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
           Your link is ready. Files become downloadable after upload preparation finishes.
         </p>
@@ -380,7 +384,7 @@ export default function Upload({ pairing = null }) {
     );
   return (
     <>
-      <div className={`${busy || session ? "hidden lg:flex" : "flex"} mb-4 flex-wrap items-end justify-between gap-3 [&>div>p]:mb-0`}>
+      {!embedded && <div className={`${busy || session ? "hidden lg:flex" : "flex"} mb-4 flex-wrap items-end justify-between gap-3 [&>div>p]:mb-0`}>
         <div>
           <div className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-violet-600 dark:text-violet-400">
             <span>✦</span> A LITTLE SPACE FOR BIG IDEAS
@@ -398,8 +402,9 @@ export default function Upload({ pairing = null }) {
             transfer
           </span>
         )}
-      </div>
-      {!pairing && !session && !busy && <Link href="/phone-to-pc" className="mb-4 flex items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 p-3 text-violet-900 hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/50 dark:text-violet-200 dark:hover:bg-violet-950"><Smartphone size={23} className="shrink-0" /><span><strong className="block text-sm">Phone to PC</strong><span className="text-sm">Show a QR code on your PC, scan it with your phone, and upload files.</span></span></Link>}
+      </div>}
+      {!embedded && !pairing && !session && !busy && <Link href="/phone-to-pc" className="mb-4 flex items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 p-3 text-violet-900 hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/50 dark:text-violet-200 dark:hover:bg-violet-950"><Smartphone size={23} className="shrink-0" /><span><strong className="block text-sm">Phone to PC</strong><span className="text-sm">Show a QR code on your PC, scan it with your phone, and upload files.</span></span></Link>}
+      {embedded && <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold">Upload your files</h2>{caps.data && <p className="text-xs text-slate-500 dark:text-slate-400">Up to {bytes(caps.data.max_bytes)} per transfer · {bytes(caps.data.max_file_bytes)} per file</p>}</div>}
       {error && (
         <div
           role="alert"
@@ -451,10 +456,10 @@ export default function Upload({ pairing = null }) {
                   </span>
                   Your files
                 </h2>
-                <span className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {files.length > 0 && <span className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                   {files.length} selected ·{" "}
                   {bytes(files.reduce((n, f) => n + f.size, 0))}
-                </span>
+                </span>}
               </div>
               {!session && (
                 <div

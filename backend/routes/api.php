@@ -7,6 +7,7 @@ use App\Http\Controllers\DeviceSessionController;
 use App\Http\Controllers\LocalStorageController;
 use App\Http\Controllers\PublicTransferController as PublicTransfer;
 use App\Http\Controllers\TransferController as Transfers;
+use App\Http\Controllers\TransferEmailController;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Support\Facades\Route;
 
@@ -34,6 +35,8 @@ Route::prefix('v1')->middleware(['web', SecurityHeaders::class])->group(function
         Route::post('auth/verification-notification', [Auth::class, 'resend'])->middleware('throttle:reset');
         Route::get('auth/verify/{id}/{hash}', [Auth::class, 'verify'])->middleware('signed')->name('verification.verify');
         Route::get('transfers', [Transfers::class, 'index']);
+        Route::post('transfers/{transfer}/email', [TransferEmailController::class, 'store'])->middleware(['verified', 'throttle:email-transfer']);
+        Route::get('transfers/{transfer}/email/{delivery}', [TransferEmailController::class, 'show'])->middleware('verified');
     });
     Route::post('transfers', [Transfers::class, 'store'])->middleware('throttle:create');
     Route::get('transfers/{transfer}', [Transfers::class, 'show']);

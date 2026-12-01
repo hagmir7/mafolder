@@ -111,12 +111,11 @@ test("guest upload, separate management, share and storage download", async ({
     .first()
     .click();
   expect((await download).suggestedFilename()).toBe("hello.txt");
-  await page.getByRole("button", { name: "Prepare download as ZIP" }).click();
+  const archive = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download all as ZIP", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Download ZIP", exact: true }),
   ).toBeVisible({ timeout: 120000 });
-  const archive = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download ZIP", exact: true }).click();
   expect((await archive).suggestedFilename()).toMatch(/\.zip$/);
 });
 test("password protected transfer", async ({ page }) => {

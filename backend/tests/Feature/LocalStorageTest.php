@@ -10,14 +10,18 @@ use App\Jobs\ReconcileStorage;
 use App\Models\Transfer;
 use App\Models\TransferFile;
 use App\Services\DisabledScanner;
+use App\Services\LocalUploads;
 use App\Services\ObjectStorage;
 use App\Services\Scanner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\HttpFoundation\HeaderBag;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class LocalStorageTest extends TestCase
@@ -151,6 +155,33 @@ class LocalStorageTest extends TestCase
         Queue::assertPushed(DeleteTransfer::class);
     }
 
+    public function test_chunk_streaming_releases_database_locks_and_rechecks_revocation_before_saving(): void
+    {
+        [, $file, $base] = $this->create();
+        $this->postJson($base.'/init')->assertOk();
+        $transactionLevel = DB::transactionLevel();
+        $request = \Mockery::mock(Request::class)->makePartial();
+        $request->headers = new HeaderBag;
+        $request->shouldReceive('getContent')->with(true)->once()->andReturnUsing(function () use ($file, $transactionLevel) {
+            $this->assertSame($transactionLevel, DB::transactionLevel());
+            $file->transfer()->update(['state' => 'revoked']);
+            $stream = fopen('php://temp', 'w+b');
+            fwrite($stream, self::CONTENT);
+            rewind($stream);
+
+            return $stream;
+        });
+
+        try {
+            app(LocalUploads::class)->receive($request, $file, 1);
+            $this->fail('A revoked upload must not publish its chunk.');
+        } catch (HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
     public function test_downloads_require_password_and_authorization_and_expire(): void
     {
         $this->freezeTime();
@@ -192,6 +223,51 @@ class LocalStorageTest extends TestCase
         $this->assertSame(1, $file->transfer->fresh()->download_count);
         $this->postJson($base.'/downloads/archive', ['idempotency_key' => (string) Str::uuid()])->assertGone();
         Queue::assertNotPushed(BuildArchive::class);
+    }
+
+    #[TestWith(['كيف تنظف عقلك من أخطاء التفكير وتنجح؟ - كتاب فن التفكير بوضوح - الجزء الثاني - دوباميكافين.mkv'])]
+    #[TestWith(['中文 文件 日本語 한글 résumé 100% #? 🎉.zip'])]
+    public function test_unicode_filenames_use_short_ascii_links_and_preserve_the_download_name(string $filename): void
+    {
+        $this->freezeTime();
+        [, $file] = $this->uploaded(['files' => [['name' => $filename, 'size' => strlen(self::CONTENT)]]]);
+        $this->scan($file, true);
+        $url = $this->postJson('/api/v1/public/'.$file->transfer->token.'/downloads/'.$file->id, ['idempotency_key' => (string) Str::uuid()])->assertOk()->json('url');
+        parse_str(parse_url($url, PHP_URL_QUERY), $query);
+
+        $this->assertArrayNotHasKey('name', $query);
+        $this->assertArrayNotHasKey('mime', $query);
+        $this->assertLessThan(350, strlen($url));
+        $this->assertMatchesRegularExpression('/^[\x20-\x7e]+$/', $url);
+        $response = $this->get($url)->assertOk();
+        $this->assertStringContainsString("filename*=utf-8''".rawurlencode($filename), $response->headers->get('Content-Disposition'));
+        $this->get($url.'&name=changed.txt')->assertForbidden();
+        $this->travel(3)->minutes();
+        $this->get($url)->assertForbidden();
+    }
+
+    public function test_unicode_zip_titles_are_resolved_without_a_filename_in_the_url(): void
+    {
+        Queue::fake()->except([BuildArchive::class]);
+        $title = 'ملفات عربية 中文 résumé';
+        [, $file] = $this->uploaded(['title' => $title]);
+        $this->scan($file, true);
+        $base = '/api/v1/public/'.$file->transfer->token;
+        $this->postJson($base.'/archive')->assertOk()->assertJsonPath('state', 'ready');
+
+        $url = $this->postJson($base.'/downloads/archive', ['idempotency_key' => (string) Str::uuid()])->assertOk()->json('url');
+
+        $this->assertStringNotContainsString('name=', $url);
+        $response = $this->get($url)->assertOk();
+        $this->assertStringContainsString("filename*=utf-8''".rawurlencode($title.'.zip'), $response->headers->get('Content-Disposition'));
+    }
+
+    public function test_existing_signed_links_with_a_filename_still_work(): void
+    {
+        [, $file] = $this->uploaded();
+        $url = (new ObjectStorage)->temporaryLocalUrl('local.download', ['key' => $file->object_key, 'name' => 'hello.txt', 'inline' => 0, 'mime' => 'application/octet-stream']);
+
+        $this->get($url)->assertOk()->assertDownload('hello.txt');
     }
 
     #[TestWith(['queued'])]

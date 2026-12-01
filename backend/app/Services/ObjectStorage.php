@@ -93,7 +93,7 @@ class ObjectStorage
         if ($this->local()) {
             abort_unless($this->disk()->exists($key), 404, 'File unavailable.');
 
-            return $this->temporaryLocalUrl('local.download', ['key' => $key, 'name' => $name, 'inline' => $inline ? 1 : 0, 'mime' => $mime ?? 'application/octet-stream']);
+            return $this->temporaryLocalUrl('local.download', ['key' => $key, 'inline' => $inline ? 1 : 0]);
         }
         $fallback = preg_replace('/[^a-zA-Z0-9._-]/', '_', $name);
 

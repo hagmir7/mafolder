@@ -45,7 +45,6 @@ class TransferController extends Controller
             foreach ($d['files'] as $item) {
                 $name = basename(str_replace('\\', '/', $item['name']));
                 $name = preg_replace('/[\x00-\x1f\x7f]/u', '_', $name);
-                abort_if(in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), config('sharing.blocked_extensions')), 422, 'File type is restricted.');
                 $f = $t->files()->create(['name' => $name ?: 'file', 'object_key' => 'staging/'.Str::uuid(), 'declared_size' => $item['size']]);
                 $f->upload()->create(['expires_at' => $t->upload_deadline]);
             }

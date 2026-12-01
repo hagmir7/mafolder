@@ -96,7 +96,7 @@ class LocalUploads
         } finally {
             fclose($output);
         }
-        $metadata = $this->storage->metadata($file->object_key);
+        $metadata = ['size' => $disk->size($file->object_key)];
         abort_unless($metadata['size'] === $file->declared_size, 422, 'Stored size does not match declared size.');
         $sealed = $this->storage->seal($file->object_key, $metadata);
         $session->update(['state' => 'complete']);
@@ -113,41 +113,50 @@ class LocalUploads
 
     public function receive(Request $request, TransferFile $file, int $part): string
     {
-        return DB::transaction(function () use ($request, $file, $part) {
-            $transfer = $file->transfer()->lockForUpdate()->firstOrFail();
-            $session = $file->upload()->lockForUpdate()->firstOrFail();
-            abort_unless($transfer->state === 'uploading' && $transfer->expires_at->isFuture() && $transfer->upload_deadline->isFuture() && $session->state === 'uploading', 409, 'Upload is closed.');
-            $expected = $this->partSize($file, $part);
-            if ($request->headers->has('Content-Length')) {
-                abort_unless((int) $request->header('Content-Length') === $expected, 422, 'Upload part size does not match.');
-            }
-            $disk = $this->storage->disk();
-            $directory = 'chunks/'.$file->id;
-            $disk->makeDirectory($directory);
-            abort_if(disk_free_space($disk->path($directory)) < $expected + 104857600, 507, 'Insufficient storage space.');
-            $temporary = $directory.'/'.Str::uuid().'.tmp';
-            $input = $request->getContent(true);
-            $output = fopen($disk->path($temporary), 'wb');
-            if (! $output) {
-                throw new \RuntimeException('Cannot write upload part.');
-            }
-            try {
-                try {
-                    $size = stream_copy_to_stream($input, $output, $expected + 1);
-                } finally {
-                    fclose($input);
-                    fclose($output);
-                }
-                abort_unless($size === $expected, 422, 'Upload part size does not match.');
-                $etag = '"'.hash_file('md5', $disk->path($temporary)).'"';
-                $disk->move($temporary, $this->partKey($file, $part));
+        $expected = DB::transaction(function () use ($file, $part) {
+            $this->assertUploadOpen($file);
 
-                return $etag;
-            } finally {
-                if ($disk->exists($temporary)) {
-                    $disk->delete($temporary);
-                }
-            }
+            return $this->partSize($file, $part);
         }, 3);
+        if ($request->headers->has('Content-Length')) {
+            abort_unless((int) $request->header('Content-Length') === $expected, 422, 'Upload part size does not match.');
+        }
+        $disk = $this->storage->disk();
+        $directory = 'chunks/'.$file->id;
+        $disk->makeDirectory($directory);
+        abort_if(disk_free_space($disk->path($directory)) < $expected + 104857600, 507, 'Insufficient storage space.');
+        $temporary = $directory.'/'.Str::uuid().'.tmp';
+        $input = $request->getContent(true);
+        $output = fopen($disk->path($temporary), 'wb');
+        if (! $output) {
+            throw new \RuntimeException('Cannot write upload part.');
+        }
+        try {
+            try {
+                $size = stream_copy_to_stream($input, $output, $expected + 1);
+            } finally {
+                fclose($input);
+                fclose($output);
+            }
+            abort_unless($size === $expected, 422, 'Upload part size does not match.');
+            $etag = '"'.hash_file('md5', $disk->path($temporary)).'"';
+            DB::transaction(function () use ($file, $disk, $temporary, $part) {
+                $this->assertUploadOpen($file);
+                $disk->move($temporary, $this->partKey($file, $part));
+            }, 3);
+
+            return $etag;
+        } finally {
+            if ($disk->exists($temporary)) {
+                $disk->delete($temporary);
+            }
+        }
+    }
+
+    private function assertUploadOpen(TransferFile $file): void
+    {
+        $transfer = $file->transfer()->lockForUpdate()->firstOrFail();
+        $session = $file->upload()->lockForUpdate()->firstOrFail();
+        abort_unless($transfer->state === 'uploading' && $transfer->expires_at->isFuture() && $transfer->upload_deadline->isFuture() && $session->state === 'uploading', 409, 'Upload is closed.');
     }
 }

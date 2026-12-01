@@ -137,26 +137,26 @@ export default function TransferList({ fileMode = false }) {
           <p>Create a transfer to give your files somewhere to go.</p>
         </div>
       )}
-      <div className="rounded-xl p-0 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white py-1 dark:border-slate-800 dark:bg-slate-900">
         {transfers.data?.data.map((t) =>
           fileMode ? (
             t.files.map((f) => (
               <Link
-                className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-3 last:border-0 dark:border-slate-800"
+                className="grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-2.5 gap-y-2 border-b border-slate-200 px-3 py-3 transition-colors last:border-0 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-violet-500 sm:flex sm:items-center sm:gap-3 dark:border-slate-800 dark:hover:bg-slate-800/50"
                 key={f.id}
                 href={`/manage/${t.id}`}
               >
-                <span className="flex shrink-0 rounded-lg p-2 bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400">
+                <span className="flex shrink-0 rounded-lg bg-violet-50 p-1.5 text-violet-600 sm:p-2 dark:bg-violet-950/50 dark:text-violet-400">
                   <FileText size={20} />
                 </span>
-                <span className="min-w-0 flex-1 [&_strong]:block [&_strong]:text-sm [&_strong]:wrap-anywhere [&_small]:text-xs [&_small]:text-slate-500 dark:[&_small]:text-slate-400">
+                <span className="min-w-0 flex-1 [&_strong]:block [&_strong]:text-sm [&_strong]:wrap-anywhere [&_small]:mt-1 [&_small]:block [&_small]:text-xs [&_small]:leading-relaxed [&_small]:wrap-anywhere [&_small]:text-slate-500 dark:[&_small]:text-slate-400">
                   <strong>{f.name}</strong>
                   <small>
                     {t.title} · {bytes(f.size)}
                   </small>
                 </span>
                 <span
-                  className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium capitalize bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400"
+                  className="col-start-2 inline-flex shrink-0 items-center justify-self-start rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-600 capitalize dark:bg-violet-950/50 dark:text-violet-400"
                   data-transfer-state=""
                 >
                   {f.state}
@@ -165,29 +165,31 @@ export default function TransferList({ fileMode = false }) {
             ))
           ) : (
             <Link
-              className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-3 last:border-0 dark:border-slate-800"
+              className="grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-2.5 gap-y-2 border-b border-slate-200 px-3 py-3 transition-colors last:border-0 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-violet-500 sm:flex sm:items-center sm:gap-3 dark:border-slate-800 dark:hover:bg-slate-800/50"
               key={t.id}
               href={`/manage/${t.id}`}
             >
-              <span className="flex shrink-0 rounded-lg p-2 bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400">
+              <span className="flex shrink-0 rounded-lg bg-violet-50 p-1.5 text-violet-600 sm:p-2 dark:bg-violet-950/50 dark:text-violet-400">
                 <FolderOpen size={20} />
               </span>
-              <span className="min-w-0 flex-1 [&_strong]:block [&_strong]:text-sm [&_strong]:wrap-anywhere [&_small]:text-xs [&_small]:text-slate-500 dark:[&_small]:text-slate-400">
+              <span className="min-w-0 flex-1 [&_strong]:block [&_strong]:text-sm [&_strong]:wrap-anywhere [&_small]:mt-1 [&_small]:flex [&_small]:flex-wrap [&_small]:gap-x-1 [&_small]:text-xs [&_small]:leading-relaxed [&_small]:text-slate-500 dark:[&_small]:text-slate-400">
                 <strong>{t.title}</strong>
                 <small>
-                  {t.files.length} files ·{" "}
-                  {bytes(t.files.reduce((n, f) => n + f.size, 0))} ·{" "}
-                  {t.download_count} authorizations
+                  <span>{t.files.length} {t.files.length === 1 ? "file" : "files"}</span>
+                  <span>· {bytes(t.files.reduce((n, f) => n + f.size, 0))}</span>
+                  <span>· {t.download_count} authorizations</span>
                 </small>
               </span>
-              <span
-                className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium capitalize bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400"
-                data-transfer-state=""
-              >
-                {t.state}
-              </span>
-              <span className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                Expires {new Date(t.expires_at).toLocaleDateString()}
+              <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:shrink-0 sm:justify-end">
+                <span
+                  className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium capitalize bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400"
+                  data-transfer-state=""
+                >
+                  {t.state}
+                </span>
+                <span className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Expires {new Date(t.expires_at).toLocaleDateString()}
+                </span>
               </span>
             </Link>
           ),

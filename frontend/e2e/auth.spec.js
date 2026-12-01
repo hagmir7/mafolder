@@ -41,3 +41,40 @@ test("a lost session shows an actionable error instead of a login loop", async (
   await expect(page.getByRole("alert").filter({ hasText: "Your login session was not saved" })).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
 });
+
+test("confirmed login reuses the session and opens the dashboard without a document reload", async ({ page }) => {
+  let signedIn = false;
+  let sessionReads = 0;
+  let csrfRequests = 0;
+  await page.route("**/sanctum/csrf-cookie", (route) => {
+    csrfRequests++;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/auth/login")) {
+      signedIn = true;
+      return route.fulfill({ json: { user: { id: 123, name: "Example" } } });
+    }
+    if (path.endsWith("/auth/me")) {
+      sessionReads++;
+      return route.fulfill(signedIn
+        ? { json: { user: { id: 123, name: "Example", email_verified_at: "2026-01-01" }, storage_bytes: 0, quota_bytes: 1000 } }
+        : { status: 401, json: { message: "Unauthenticated." } });
+    }
+    if (path.endsWith("/transfers")) return route.fulfill({ json: { data: [], meta: { current_page: 1, last_page: 1 } } });
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/login");
+  await expect.poll(() => sessionReads).toBe(1);
+  await page.evaluate(() => { window.loginDocumentMarker = "original document"; });
+  await page.getByLabel("Email address", { exact: true }).fill("login-test@example.test");
+  await page.getByLabel("Password", { exact: true }).fill("a-secure-login-test-password");
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("heading", { name: "Transfer overview", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.loginDocumentMarker)).toBe("original document");
+  expect(sessionReads).toBe(2);
+  expect(csrfRequests).toBe(1);
+});

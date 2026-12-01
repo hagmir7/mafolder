@@ -76,6 +76,53 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 1000]]) {
   });
 }
 
+test("a failed admin refresh keeps the dashboard visible and can recover", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto("/admin");
+  await expect(page.getByRole("list", { name: "Reports records" })).toContainText("Please review unexpected content");
+  const pattern = "**/api/v1/admin/summary";
+  await page.route(pattern, route => route.fulfill({ status: 503, json: { message: "Temporary outage" } }));
+
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+
+  await expect(page.getByRole("alert").filter({ hasText: "Temporary outage" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Admin dashboard", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Reports records" })).toContainText("Please review unexpected content");
+  await page.unroute(pattern);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Temporary outage" })).toHaveCount(0);
+});
+
+for (const [endpoint, message] of [["summary", "invalid statistics"], ["reports", "invalid records"]]) {
+  test(`refresh handles malformed ${endpoint} responses without crashing`, async ({ page }) => {
+    const pageErrors = [];
+    page.on("pageerror", error => pageErrors.push(error.message));
+    await mockWorkspace(page);
+    await page.goto("/admin");
+    await expect(page.getByRole("list", { name: "Reports records" })).toContainText("Please review unexpected content");
+    await page.route(`**/api/v1/admin/${endpoint}*`, route => route.fulfill({ json: { message: "Unexpected hosting response" } }));
+
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+
+    await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Admin dashboard", exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Reports records" })).toContainText("Please review unexpected content");
+    expect(pageErrors).toEqual([]);
+  });
+}
+
+test("refresh still hides administration when access is revoked", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto("/admin");
+  await expect(page.getByRole("list", { name: "Reports records" })).toContainText("Please review unexpected content");
+  await page.route("**/api/v1/admin/summary", route => route.fulfill({ status: 403, json: { message: "Forbidden" } }));
+
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: "Administrator access required", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Reports records" })).toHaveCount(0);
+});
+
 test("navigation honors reduced motion and keeps page content accessible", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockWorkspace(page);

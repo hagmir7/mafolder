@@ -47,6 +47,18 @@ class SharingTest extends TestCase
         return [$t, $data];
     }
 
+    public function test_transfers_accept_all_file_extensions_and_extensionless_files(): void
+    {
+        $names = ['installer.exe', 'utility.com', 'script.bat', 'script.cmd', 'screen.scr', 'installer.msi', 'script.ps1', 'APP.EXE', 'page.php', 'archive.zip', 'unknown.customformat', 'README'];
+        $files = array_map(fn (string $name): array => ['name' => $name, 'size' => 12], $names);
+
+        $created = $this->create(['files' => $files]);
+
+        $transfer = Transfer::findOrFail($created['data']['id']);
+        $this->assertEqualsCanonicalizing($names, $transfer->files()->pluck('name')->all());
+        $this->assertDatabaseHas('storage_reservations', ['transfer_id' => $transfer->id, 'bytes' => 12 * count($names), 'state' => 'reserved']);
+    }
+
     public function test_new_transfers_use_short_url_safe_tokens_that_resolve(): void
     {
         [$transfer] = $this->ready();

@@ -25,14 +25,28 @@ export default function Page() {
   const [message, setMessage] = useState(null);
   const [pending, setPending] = useState("");
   const qc = useQueryClient();
-  const summary = useQuery({ queryKey: ["admin-summary"], queryFn: () => api("admin/summary"), retry: false });
-  const rows = useQuery({ queryKey: ["admin", tab, q, page], queryFn: () => api(`admin/${tab}?q=${encodeURIComponent(q)}&page=${page}`), enabled: !!summary.data, retry: false });
+  const summary = useQuery({ queryKey: ["admin-summary"], queryFn: async ({ signal }) => {
+    const data = await api("admin/summary", { signal });
+    if (!data || !["users", "transfers", "storage_bytes", "open_reports"].every(key => typeof data[key] === "number" && Number.isFinite(data[key]))) {
+      throw new Error("The server returned invalid statistics. Please refresh again.");
+    }
+    return data;
+  }, retry: false });
+  const accessDenied = [401, 403].includes(summary.error?.status);
+  const rows = useQuery({ queryKey: ["admin", tab, q, page], queryFn: async ({ signal }) => {
+    const data = await api(`admin/${tab}?q=${encodeURIComponent(q)}&page=${page}`, { signal });
+    if (!Array.isArray(data?.data)) throw new Error("The server returned invalid records. Please refresh again.");
+    return data;
+  }, enabled: !!summary.data && !accessDenied, retry: false });
   const active = tabs.find((item) => item.id === tab);
   const SectionIcon = active.icon;
   const lastPage = rows.data?.meta?.last_page || rows.data?.last_page || 1;
   const total = rows.data?.meta?.total ?? rows.data?.total;
   function selectTab(value) { setTab(value); setPage(1); setQ(""); setMessage(null); }
-  async function refresh() { await Promise.all([summary.refetch(), rows.refetch()]); }
+  async function refresh() {
+    if (summary.isFetching || rows.isFetching) return;
+    await Promise.allSettled([summary.refetch(), rows.refetch()]);
+  }
   async function mutate(path, method, body) {
     if (pending) return;
     setPending(path); setMessage(null);
@@ -43,12 +57,13 @@ export default function Page() {
     } catch (error) { setMessage({ text: error.message, error: true }); }
     finally { setPending(""); }
   }
-  if (summary.error) return <section role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"><ShieldBan className="mb-2 size-6" /><h1 className="text-lg font-semibold">{[401, 403].includes(summary.error.status) ? "Administrator access required" : "Unable to load administration"}</h1><p className="mt-1 text-sm">{[401, 403].includes(summary.error.status) ? "Sign in with an administrator account to manage this workspace." : summary.error.message}</p><ActionButton icon={RefreshCw} onClick={() => summary.refetch()} className="mt-3">Try again</ActionButton></section>;
+  if (summary.error && (!summary.data || accessDenied)) return <section role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"><ShieldBan className="mb-2 size-6" /><h1 className="text-lg font-semibold">{[401, 403].includes(summary.error.status) ? "Administrator access required" : "Unable to load administration"}</h1><p className="mt-1 text-sm">{[401, 403].includes(summary.error.status) ? "Sign in with an administrator account to manage this workspace." : summary.error.message}</p><ActionButton icon={RefreshCw} onClick={() => summary.refetch()} className="mt-3">Try again</ActionButton></section>;
   return <div className="space-y-4">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div><p className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-violet-600 dark:text-violet-400"><ShieldCheck size={16} aria-hidden="true" />Administration</p><h1 className="text-2xl font-bold tracking-tight md:text-3xl">Admin dashboard</h1><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">A clear view of users, transfers, and your moderation queue.</p></div>
       <ActionButton icon={RefreshCw} busy={summary.isFetching || rows.isFetching} onClick={refresh}>Refresh</ActionButton>
     </header>
+    {summary.error && <p role="alert" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"><CircleAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" /><span>Statistics could not be refreshed. Showing the last loaded values. {summary.error.message} Use Refresh to try again.</span></p>}
     <section aria-label="Workspace statistics" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       {[
         { title: "Total users", value: summary.data?.users, icon: Users, target: "users", hint: "Manage account access" },
