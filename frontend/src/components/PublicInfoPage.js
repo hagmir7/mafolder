@@ -20,4 +20,3 @@ export default function PublicInfoPage({ title, eyebrow = "MAFOLDER", intro, chi
     </article>
   );
 }
-
