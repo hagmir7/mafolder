@@ -1,5 +1,4 @@
 import Link from "next/link";
-
 export default function PublicInfoPage({ title, eyebrow = "MAFOLDER", intro, children, updated = false }) {
   return (
     <article className="mx-auto max-w-4xl space-y-4">
@@ -21,4 +20,3 @@ export default function PublicInfoPage({ title, eyebrow = "MAFOLDER", intro, chi
     </article>
   );
 }
-
