@@ -55,6 +55,9 @@ test("sitemap contains only public pages and is empty when indexing is disabled"
   assert.deepEqual(createSitemap(production), [
     { url: "https://parcel.example.com/" },
     { url: "https://parcel.example.com/phone-to-pc" },
+    { url: "https://parcel.example.com/files" },
+    { url: "https://parcel.example.com/dashboard" },
+    { url: "https://parcel.example.com/settings" },
     { url: "https://parcel.example.com/how-it-works" },
     { url: "https://parcel.example.com/security" },
     { url: "https://parcel.example.com/about" },
@@ -104,6 +107,39 @@ test("production indexing enables the tool without a conflicting noindex respons
     assert.ok(!rule.headers.some((header) => header.key === "X-Robots-Tag" && header.value.includes("noindex")));
   }
   assert.ok(headers.find((rule) => rule.source === "/phone-upload/:path*").headers.some((header) => header.key === "X-Robots-Tag" && header.value.includes("noindex")));
+});
+
+test("files landing page is indexable in production while transfer management stays private", () => {
+  const output = execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import { publicMetadata, createSitemap } from './src/lib/seo.js';
+    import config from './next.config.mjs';
+    console.log(JSON.stringify({ metadata: publicMetadata({ title: 'File sharing', description: 'Manage transfers', path: '/files' }), sitemap: createSitemap(), headers: await config.headers() }));
+  `], { cwd: new URL("..", import.meta.url), env: { ...process.env, SITE_URL: "https://mafolder.example.com", SEO_INDEXING_ENABLED: "true" }, encoding: "utf8" });
+  const { metadata, sitemap, headers } = JSON.parse(output);
+  assert.equal(metadata.robots.index, true);
+  assert.equal(metadata.alternates.canonical, "https://mafolder.example.com/files");
+  assert.ok(sitemap.some((entry) => entry.url === metadata.alternates.canonical));
+  assert.ok(!headers.some((entry) => entry.source === "/files/:path*"));
+  assert.ok(headers.find((entry) => entry.source === "/manage/:path*").headers.some((header) => header.key === "X-Robots-Tag" && header.value.includes("noindex")));
+});
+
+test("dashboard and settings public metadata have no conflicting noindex headers", () => {
+  const output = execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import { publicMetadata, createSitemap } from './src/lib/seo.js';
+    import { workspacePages } from './src/lib/workspace-content.js';
+    import config from './next.config.mjs';
+    console.log(JSON.stringify({ metadata: Object.values(workspacePages).map(publicMetadata), sitemap: createSitemap(), headers: await config.headers() }));
+  `], { cwd: new URL("..", import.meta.url), env: { ...process.env, SITE_URL: "https://mafolder.example.com", SEO_INDEXING_ENABLED: "true" }, encoding: "utf8" });
+  const { metadata, sitemap, headers } = JSON.parse(output);
+  for (const path of ["/dashboard", "/settings"]) {
+    const url = `https://mafolder.example.com${path}`;
+    const page = metadata.find((entry) => entry.alternates.canonical === url);
+    assert.equal(page.robots.index, true);
+    assert.equal(page.openGraph.url, url);
+    assert.ok(sitemap.some((entry) => entry.url === url));
+    assert.ok(!headers.some((entry) => entry.source === `${path}/:path*`));
+  }
+  assert.ok(headers.find((entry) => entry.source === "/admin/:path*").headers.some((header) => header.key === "X-Robots-Tag" && header.value.includes("noindex")));
 });
 
 test("robots allows crawlers to read noindex and omits the sitemap when indexing is disabled", () => {

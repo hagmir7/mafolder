@@ -1,0 +1,46 @@
+export const workspacePages = {
+  dashboard: {
+    path: "/dashboard",
+    title: "File Transfer Dashboard & Storage Overview",
+    description: "Manage your file transfers with MaFolder. View storage usage, find shared transfers, review download activity, and create your next transfer from one workspace.",
+    label: "Transfer dashboard",
+    eyebrow: "Your sharing workspace",
+    headline: "Your transfers, together. Your next step, clear.",
+    intro: "Keep track of the files you share with a simple transfer dashboard. Sign in to see storage usage, find your transfers, and open their management pages.",
+    loginLabel: "Log in to your dashboard",
+    accountNote: "Create an account to keep your transfer overview in one place.",
+    features: [
+      { icon: "overview", title: "See your transfers", text: "Browse your transfers and filter them by title or status." },
+      { icon: "storage", title: "Understand your storage", text: "Check storage in use, reserved space, and the capacity available to your account." },
+      { icon: "activity", title: "Review transfer activity", text: "Open a transfer to review download authorizations and manage its access settings." },
+    ],
+    stepsTitle: "A clearer way to manage file transfers",
+    steps: [
+      ["Sign in", "Open your account to see your own transfer overview."],
+      ["Find a transfer", "Search by title or choose a status filter."],
+      ["Stay in control", "Open its management page to update access or review activity."],
+    ],
+  },
+  settings: {
+    path: "/settings",
+    title: "Account Settings & Download Notifications",
+    description: "Manage your MaFolder account settings. Update your profile name, change your password, and choose whether to receive emails about download authorizations.",
+    label: "Account settings",
+    eyebrow: "Made to fit your workflow",
+    headline: "Your account. Your preferences.",
+    intro: "Keep your MaFolder profile up to date, manage your password, and choose your download notification preference. Sign in to view and change your personal settings.",
+    loginLabel: "Log in to account settings",
+    accountNote: "Create an account to manage your profile and notification preferences.",
+    features: [
+      { icon: "profile", title: "Update your profile", text: "Change the display name used in your workspace and review your account email." },
+      { icon: "password", title: "Manage your password", text: "Use your current password to set a new one. Leave the password fields blank to keep it." },
+      { icon: "notifications", title: "Choose notifications", text: "Set your account preference for emails about download authorizations." },
+    ],
+    stepsTitle: "Personal settings in three simple steps",
+    steps: [
+      ["Sign in", "Your personal settings are available after authentication."],
+      ["Choose your preferences", "Update your name, password, or download notification preference."],
+      ["Save your changes", "Apply your updates and check the confirmation message."],
+    ],
+  },
+};

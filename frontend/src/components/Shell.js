@@ -143,8 +143,10 @@ export default function Shell({ children }) {
             </>
           ) : (
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-800 dark:bg-slate-950 [&>svg]:mb-2 [&>svg]:text-violet-500 [&>strong]:block [&>p]:my-2 [&>p]:text-xs [&>p]:leading-relaxed [&>p]:text-slate-500 dark:[&>p]:text-slate-400">
-              <Shield size={23} />
-              <strong>A space of your own</strong>
+              <div className="flex gap-2">
+                  <Shield size={23} />
+                  <strong>A space of your own</strong>
+              </div>
               <p>
                 Create an account to keep your transfers organized for longer.
               </p>
@@ -162,7 +164,7 @@ export default function Shell({ children }) {
         <header className="sticky top-0 z-30 flex min-h-12 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-sm md:px-4 dark:border-slate-800 dark:bg-slate-900/95">
           <span className="min-w-0 truncate text-xs [&>span]:mx-2 [&>span]:text-slate-300 dark:[&>span]:text-slate-600 text-slate-500 dark:text-slate-400">
             Workspace <span>/</span>{" "}
-            {links.find((x) => x[0] === path)?.[2] || ({ "/admin": "Administration", "/about": "About us", "/contact": "Contact us", "/terms": "Terms of Service", "/privacy": "Privacy Policy", "/security": "Security", "/how-it-works": "How it works" })[path] || "Transfer"}
+            {links.find((x) => x[0] === path)?.[2] || ({ "/login": "Log in", "/register": "Create account", "/forgot-password": "Password recovery", "/reset-password": "Reset password", "/admin": "Administration", "/about": "About us", "/contact": "Contact us", "/terms": "Terms of Service", "/privacy": "Privacy Policy", "/security": "Security", "/how-it-works": "How it works" })[path] || "Transfer"}
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
             <Link href="/#create-transfer" onClick={(event) => { if (path === "/" && !document.getElementById("create-transfer")) { event.preventDefault(); location.reload(); } }} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-violet-700 sm:px-3 sm:text-sm"><Plus size={17} aria-hidden="true" /><span>Create Transfer</span></Link>
