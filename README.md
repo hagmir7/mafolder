@@ -188,6 +188,12 @@ When enabled, `/sitemap.xml` contains only the three public pages and `/robots.t
 
 After public launch, verify site ownership in Google Search Console and submit your real `/sitemap.xml`. Test SEO with `npm test` and `npx playwright test e2e/seo.spec.js`; set `E2E_SITE_URL` and `E2E_SEO_INDEXING_ENABLED=true` when testing an indexing-enabled build.
 
+## Google AdSense
+
+The configured publisher is `ca-pub-1482806624309021`. The frontend includes the asynchronous AdSense script in the document head, publishes the matching verification meta tag, and serves `/ads.txt`. `ADSENSE_PUBLISHER_ID` can override the public publisher identifier. Set `ADSENSE_ENABLED=false` to disable the integration; the development environment examples do this by default. Keep these values consistent at build and runtime, then rebuild after changes.
+
+Configure Auto ads and any regional consent messages in the AdSense account. The privacy page describes the advertising integration. Browser verification uses a stub script, so local tests do not make real advertising requests.
+
 ## Product behavior
 
 - Guests: 2 GiB / 20 files / 1-day default expiration. Accounts: 10 GiB / 100 files / 7-day default expiration and 20 GiB storage quota. Maximum configurable retention in the UI is 30 days. `/api/v1/capabilities` supplies actual configured limits.

@@ -1,4 +1,7 @@
 import { privatePaths, site } from "./src/lib/seo.js";
+import { googleAdOrigins, publisherConfig } from "./src/lib/advertising.js";
+
+const adSources = publisherConfig() ? googleAdOrigins.join(" ") : "";
 
 const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const storage =
@@ -37,7 +40,7 @@ export default {
           },
           {
             key: "Content-Security-Policy",
-            value: `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: ${api} ${storage}; connect-src 'self' ${api} ${storage}; media-src 'self' blob: ${api} ${storage}; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`,
+            value: `default-src 'self'; script-src 'self' 'unsafe-inline' ${adSources}; style-src 'self' 'unsafe-inline' ${adSources}; img-src 'self' blob: data: ${api} ${storage} ${adSources}; connect-src 'self' ${api} ${storage} ${adSources}; media-src 'self' blob: ${api} ${storage}; frame-src ${adSources || "'none'"}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`,
           },
         ],
       },

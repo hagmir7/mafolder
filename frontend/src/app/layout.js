@@ -24,6 +24,9 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={inter.variable} suppressHydrationWarning>
+      <head>
+        {publisher && <script async src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${publisher.account}`} crossOrigin="anonymous" />}
+      </head>
       <body className="bg-slate-50 font-[family-name:var(--font-inter)] text-sm leading-normal text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100 dark:scheme-dark [&_button]:cursor-pointer [&_button:disabled]:cursor-not-allowed [&_button:disabled]:opacity-50 [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-2 [&_a:focus-visible]:outline-violet-500 [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-violet-500">
         <Providers>
           <Shell>{children}</Shell>

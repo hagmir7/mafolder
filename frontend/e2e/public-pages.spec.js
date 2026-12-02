@@ -1,4 +1,9 @@
 import { test, expect } from "@playwright/test";
+import { publisherConfig } from "../src/lib/advertising.js";
+
+test.beforeEach(async ({ page }) => {
+  await page.route("https://pagead2.googlesyndication.com/**", route => route.fulfill({ contentType: "application/javascript", body: "/* AdSense stub for local tests */" }));
+});
 test.setTimeout(30000);
 
 test("public information pages have metadata, working footer links, and responsive layouts", async ({ page }) => {
@@ -16,8 +21,9 @@ test("public information pages have metadata, working footer links, and responsi
   await page.screenshot({ path: "test-results/contact-mobile.png", fullPage: true });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({ path: "test-results/contact-desktop.png", fullPage: true });
-  expect((await page.request.get("/ads.txt")).status()).toBe(404);
-  await expect(page.locator('script[src*="googlesyndication"]')).toHaveCount(0);
+  const publisher = publisherConfig();
+  expect((await page.request.get("/ads.txt")).status()).toBe(publisher ? 200 : 404);
+  await expect(page.locator('script[src*="googlesyndication"]')).toHaveCount(publisher ? 1 : 0);
 });
 
 test("contact form stores a real message and confirms receipt", async ({ page }) => {
