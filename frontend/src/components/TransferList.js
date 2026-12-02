@@ -19,7 +19,7 @@ export default function TransferList({ fileMode = false }) {
     queryFn: () => api("auth/me"),
     retry: false,
   });
-  if (me.error?.status === 401)
+  if (me.error?.status === 401 || (me.isSuccess && !me.data?.user))
     return (
       <div className="rounded-xl p-4 text-center border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 [&>svg]:mx-auto [&>svg]:mb-2 [&>svg]:text-violet-400 [&>p]:my-1 [&>p]:text-sm [&>p]:text-slate-500 dark:[&>p]:text-slate-400">
         <FolderOpen size={32} />

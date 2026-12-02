@@ -28,8 +28,8 @@ Route::prefix('v1')->middleware(['web', SecurityHeaders::class])->group(function
     Route::post('auth/login', [Auth::class, 'login'])->middleware('throttle:login');
     Route::post('auth/forgot-password', [Auth::class, 'forgot'])->middleware('throttle:reset');
     Route::post('auth/reset-password', [Auth::class, 'reset'])->middleware('throttle:reset');
+    Route::get('auth/me', [Auth::class, 'me']);
     Route::middleware('auth:sanctum')->group(function () {
-        Route::get('auth/me', [Auth::class, 'me']);
         Route::post('auth/logout', [Auth::class, 'logout']);
         Route::patch('auth/profile', [Auth::class, 'profile']);
         Route::post('auth/verification-notification', [Auth::class, 'resend'])->middleware('throttle:reset');

@@ -93,7 +93,7 @@ export default function Shell({ children }) {
               )}
             </Link>
           ))}
-          {me.data?.user.is_admin && (
+          {me.data?.user?.is_admin && (
             <Link
               href="/admin"
               aria-label="Administration"
@@ -105,7 +105,7 @@ export default function Shell({ children }) {
           )}
         </nav>
         <div className="mt-auto hidden w-full pt-4 md:block">
-          {me.data ? (
+          {me.data?.user ? (
             <>
               <div className="mb-3 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800 [&>strong]:ml-1.5 [&>strong]:text-slate-700 dark:[&>strong]:text-slate-200 [&>span]:my-2 [&>span]:block text-slate-500 dark:text-slate-400">
                 <div className="flex gap-2">
@@ -179,7 +179,7 @@ export default function Shell({ children }) {
             >
               {dark ? <Sun size={19} /> : <Moon size={19} />}
             </button>
-            {!me.data && (
+            {!me.data?.user && (
               <Link
                 href="/login"
                 className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 px-1 text-xs font-medium hover:underline text-violet-600 sm:text-sm dark:text-violet-400"

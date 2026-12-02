@@ -19,6 +19,9 @@ export const metadata = {
   robots: privateRobots,
   referrer: "no-referrer",
   formatDetection: { telephone: false },
+  verification: {
+    google: "2T3CvI1auhQVDJDyZxy3AiW4Ek8mrlSy4YYCYf8CNcY",
+  },
   ...(publisher ? { other: { "google-adsense-account": publisher.account } } : {}),
 };
 export default function RootLayout({ children }) {

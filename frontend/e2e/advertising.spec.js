@@ -1,9 +1,12 @@
 import { test, expect } from "@playwright/test";
 
 test("AdSense script loads once in head with the supplied publisher and survives navigation", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
   await page.route("https://pagead2.googlesyndication.com/**", route => route.fulfill({ contentType: "application/javascript", body: "window.__mafolderAdLoads = (window.__mafolderAdLoads || 0) + 1;" }));
   await page.route("**/sanctum/csrf-cookie", route => route.fulfill({ status: 204 }));
-  await page.route("**/api/v1/auth/me", route => route.fulfill({ status: 401, json: { message: "Unauthenticated." } }));
+  await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { user: null } }));
   const response = await page.goto("/about");
   const script = page.locator('head script[src*="pagead/js/adsbygoogle.js"]');
   await expect(script).toHaveCount(1);
@@ -20,6 +23,8 @@ test("AdSense script loads once in head with the supplied publisher and survives
   await expect(page).toHaveURL(/\/contact$/);
   await expect(script).toHaveCount(1);
   expect(await page.evaluate(() => window.__mafolderAdLoads)).toBe(1);
+  await expect(page.getByRole("button", { name: "Log out" })).toHaveCount(0);
+  expect(errors).toEqual([]);
   const adsTxt = await page.request.get("/ads.txt");
   expect(adsTxt.status()).toBe(200);
   expect(await adsTxt.text()).toBe("google.com, pub-1482806624309021, DIRECT, f08c47fec0942fa0\n");

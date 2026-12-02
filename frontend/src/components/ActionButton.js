@@ -9,6 +9,6 @@ const variants = {
 export default function ActionButton({ icon: Icon, busy = false, variant = "secondary", className = "", children, disabled, type = "button", ...props }) {
   return <button type={type} disabled={disabled || busy} aria-busy={busy || undefined} className={`inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm ${variants[variant]} ${className}`} {...props}>
     {busy ? <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" /> : Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
-    {children}
+    <span>{children}</span>
   </button>;
 }

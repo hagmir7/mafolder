@@ -44,7 +44,7 @@ export default function SettingsForm() {
       setBusy(false);
     }
   }
-  if (me.error)
+  if (me.error || (me.isSuccess && !me.data?.user))
     return (
       <div className="rounded-xl p-4 text-center border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 [&>svg]:mx-auto [&>svg]:mb-2 [&>svg]:text-violet-400 [&>p]:my-1 [&>p]:text-sm [&>p]:text-slate-500 dark:[&>p]:text-slate-400">
         <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">

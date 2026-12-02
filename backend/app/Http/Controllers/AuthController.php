@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -45,9 +46,15 @@ class AuthController extends Controller
         return response()->noContent();
     }
 
-    public function me(Request $r)
+    public function me(Request $r): JsonResponse
     {
-        return ['user' => $r->user(), 'storage_bytes' => (int) DB::table('storage_reservations')->where('user_id', $r->user()->id)->whereIn('state', ['reserved', 'committed'])->sum('bytes'), 'quota_bytes' => config('sharing.quota_bytes')];
+        $user = Auth::guard('sanctum')->user();
+        if (! $user) {
+            return response()->json(['user' => null]);
+        }
+        abort_if($user->suspended, 403, 'Account suspended.');
+
+        return response()->json(['user' => $user, 'storage_bytes' => (int) DB::table('storage_reservations')->where('user_id', $user->id)->whereIn('state', ['reserved', 'committed'])->sum('bytes'), 'quota_bytes' => config('sharing.quota_bytes')]);
     }
 
     public function profile(Request $r)
@@ -103,6 +110,6 @@ class AuthController extends Controller
             $r->user()->sendEmailVerificationNotification();
         }
 
-return ['message' => 'Verification email sent.'];
+        return ['message' => 'Verification email sent.'];
     }
 }

@@ -39,7 +39,7 @@ const schema = z.object({
   download_limit: z.string(),
   notify: z.boolean(),
 });
-export default function Upload({ pairing = null, embedded = false, onComplete }) {
+export default function Upload({ pairing = null, embedded = false, onComplete, beforeCreate, onBusyChange, submitLabel }) {
   const ReadyHeading = embedded ? "h2" : "h1";
   const [files, setFiles] = useState([]),
     [error, setError] = useState(""),
@@ -105,6 +105,9 @@ export default function Upload({ pairing = null, embedded = false, onComplete })
   useEffect(() => {
     onComplete?.(success);
   }, [success, onComplete]);
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
   async function select(list) {
     setError("");
     const newFiles = Array.from(list);
@@ -247,6 +250,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete })
       setError("Upload limits could not be loaded.");
       return;
     }
+    if (beforeCreate?.() === false) return;
     setBusy(true);
     try {
       const identities = await Promise.all(files.map(fingerprint));
@@ -292,6 +296,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete })
   }
   async function resume(list) {
     setError("");
+    if (beforeCreate?.() === false) return;
     setBusy(true);
     try {
       const selected = Array.from(list);
@@ -344,6 +349,9 @@ export default function Upload({ pairing = null, embedded = false, onComplete })
     } catch (e) {
       setError(e.message);
     }
+  }
+  if (success && embedded && onComplete) {
+    return <div ref={progressArea} role="status" className="flex scroll-mt-20 items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900"><CheckCircle2 size={19} className="shrink-0 text-violet-500" aria-hidden="true" /><span>Files uploaded. Your email will send when the transfer is ready.</span></div>;
   }
   if (success)
     return (
@@ -678,15 +686,15 @@ export default function Upload({ pairing = null, embedded = false, onComplete })
                 type="submit"
               >
                 <Link2 size={17} />
-                {busy ? "Preparing your transfer…" : pairing ? "Send to PC" : en.upload}
+                <span>{busy ? "Preparing your transfer…" : submitLabel || (pairing ? "Send to PC" : en.upload)}</span>
               </button>
             </fieldset>
             <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400 text-center mt-3">
-              No account needed. Just a link to share.
+              {embedded ? "Your link will be emailed from your verified account." : "No account needed. Just a link to share."}
             </p>
           </section>
         </div>
-        {!busy && !session && <div className="sticky bottom-2 z-20 mt-3 rounded-xl border border-violet-100 bg-white/95 p-1.5 shadow-md shadow-slate-900/10 backdrop-blur-sm dark:border-violet-900 dark:bg-slate-900/95 lg:hidden"><button type="submit" aria-label={pairing ? "Send to PC" : en.upload} disabled={!caps.data} className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50"><UploadCloud size={18} aria-hidden="true" />{pairing ? "Send to PC" : en.upload}<span className="ml-auto rounded-md bg-white/15 px-1.5 py-0.5 text-xs">{files.length} {files.length === 1 ? "file" : "files"}</span></button></div>}
+        {!busy && !session && <div className="sticky bottom-2 z-20 mt-3 rounded-xl border border-violet-100 bg-white/95 p-1.5 shadow-md shadow-slate-900/10 backdrop-blur-sm dark:border-violet-900 dark:bg-slate-900/95 lg:hidden"><button type="submit" aria-label={submitLabel || (pairing ? "Send to PC" : en.upload)} disabled={!caps.data} className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50"><UploadCloud size={18} aria-hidden="true" /><span>{submitLabel || (pairing ? "Send to PC" : en.upload)}</span><span className="ml-auto rounded-md bg-white/15 px-1.5 py-0.5 text-xs">{files.length} {files.length === 1 ? "file" : "files"}</span></button></div>}
       </form>
       {!session && !busy && <section aria-labelledby="quick-guide-title" className="mt-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

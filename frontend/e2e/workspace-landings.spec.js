@@ -8,7 +8,7 @@ async function workspaceSession(page, signedIn = false, failed = false) {
   await page.route("**/api/v1/**", (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.split("/api/v1/")[1];
-    if (path === "auth/me") return route.fulfill(failed ? { status: 503, json: { message: "Session unavailable." } } : signedIn ? { json: { user: { id: 1, name, email: "private@example.test", email_verified_at: "2026-12-01T00:00:00Z", notify_downloads: true, is_admin: false }, storage_bytes: 12, quota_bytes: 2147483648 } } : { status: 401, json: { message: "Unauthenticated." } });
+    if (path === "auth/me") return route.fulfill(failed ? { status: 503, json: { message: "Session unavailable." } } : signedIn ? { json: { user: { id: 1, name, email: "private@example.test", email_verified_at: "2026-12-01T00:00:00Z", notify_downloads: true, is_admin: false }, storage_bytes: 12, quota_bytes: 2147483648 } } : { json: { user: null } });
     if (path === "auth/profile") {
       const body = request.postDataJSON();
       writes.push(body); name = body.name;

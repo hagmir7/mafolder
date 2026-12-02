@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 async function session(page, signedIn = false, failed = false) {
   const transfers = [];
   await page.route("**/sanctum/csrf-cookie", (route) => route.fulfill({ status: 204 }));
-  await page.route("**/api/v1/auth/me", (route) => failed ? route.fulfill({ status: 503, json: { message: "Session check unavailable." } }) : signedIn ? route.fulfill({ json: { user: { id: 1, name: "Alex", email_verified_at: "2026-12-01T00:00:00Z", is_admin: false }, storage_bytes: 12, quota_bytes: 2147483648 } }) : route.fulfill({ status: 401, json: { message: "Unauthenticated." } }));
+  await page.route("**/api/v1/auth/me", (route) => failed ? route.fulfill({ status: 503, json: { message: "Session check unavailable." } }) : signedIn ? route.fulfill({ json: { user: { id: 1, name: "Alex", email_verified_at: "2026-12-01T00:00:00Z", is_admin: false }, storage_bytes: 12, quota_bytes: 2147483648 } }) : route.fulfill({ json: { user: null } }));
   await page.route("**/api/v1/transfers?**", (route) => {
     transfers.push(route.request().url());
     return route.fulfill({ json: { data: [{ id: "bf34e506-d55c-4cf6-88ad-f71d27218187", title: "Private project", files: [{ id: "file-one", name: "confidential-report.pdf", size: 12, state: "ready" }], state: "ready" }], meta: { total: 1, last_page: 1 } } });
