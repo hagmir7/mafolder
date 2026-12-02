@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Keep the running function in memory when Git updates this script during deployment.
+# Deploy the commit already checked out by the operator's git pull. Never fetch or merge here.
 main() {
-  local app_root config_file lock_file state_file attempt_file target previous attempt_sha attempt_time now
+  local app_root repository_root config_file lock_file state_file attempt_file target previous attempt_sha attempt_time now
   app_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
   cd -- "$app_root"
   export GIT_TERMINAL_PROMPT=0
@@ -12,7 +12,8 @@ main() {
   for binary in git flock; do
     command -v "$binary" >/dev/null || { echo "Missing command: $binary" >&2; return 1; }
   done
-  [[ "$(pwd -P)" == "$(git rev-parse --show-toplevel)" ]] || { echo 'Run this from the production Git checkout.' >&2; return 1; }
+  repository_root=$(cd -- "$(git rev-parse --show-toplevel)" && pwd -P)
+  [[ "$(pwd -P)" == "$repository_root" ]] || { echo 'Run this from the production Git checkout.' >&2; return 1; }
   [[ "$(git branch --show-current)" == main ]] || { echo 'Production must be on main.' >&2; return 1; }
   lock_file=$(git rev-parse --git-path mafolder-deploy.lock)
   exec 9>"$lock_file"
@@ -41,14 +42,12 @@ main() {
     done
   fi
 
-  git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --quiet origin main
-  target=$(git rev-parse refs/remotes/origin/main)
+  target=$(git rev-parse HEAD)
   state_file=$(git rev-parse --git-path mafolder-last-deployed)
   attempt_file=$(git rev-parse --git-path mafolder-last-deploy-attempt)
   previous=''
   if [[ -f "$state_file" ]]; then previous=$(cat "$state_file"); fi
-  if [[ "$previous" == "$target" && "$(git rev-parse HEAD)" == "$target" ]]; then return 0; fi
-  git merge-base --is-ancestor HEAD "$target" || { echo 'Deployment stopped: main cannot fast-forward. Resolve the production branch manually.' >&2; return 1; }
+  if [[ "$previous" == "$target" && "${1:-}" != --force ]]; then return 0; fi
 
   now=$(date +%s)
   if [[ -f "$attempt_file" && "${1:-}" != --force ]]; then
@@ -57,10 +56,9 @@ main() {
     if [[ "$attempt_sha" == "$target" && "$attempt_time" =~ ^[0-9]{1,12}$ ]] && (( now - attempt_time < 300 )); then return 0; fi
   fi
   printf '%s %s\n' "$target" "$now" > "$attempt_file"
-  printf '[%s] Deploying main commit %s\n' "$(date -u +%FT%TZ)" "$target"
-  git merge --ff-only --quiet "$target"
+  printf '[%s] Deploying checked-out main commit %s\n' "$(date -u +%FT%TZ)" "$target"
   if ! bash scripts/deploy-production.sh; then
-    echo 'Deployment failed. The next cron run can retry after five minutes; run deploy-pull.sh --force to retry immediately.' >&2
+    echo 'Deployment failed for the checked-out commit. Fix the error, then run: bash scripts/deploy-pull.sh --force' >&2
     return 1
   fi
   printf '%s\n' "$target" > "$state_file.tmp"

@@ -1,4 +1,4 @@
-"""Exercise deployment polling with local repositories and a stub deployment."""
+"""Exercise deployment after manual pulls with local repositories and a stub deployment."""
 
 import os
 from pathlib import Path
@@ -30,6 +30,9 @@ class DeploymentPullTest(unittest.TestCase):
         self.git("config", "user.email", "deploy@example.test")
         (self.seed / "scripts").mkdir()
         shutil.copyfile(ROOT / "scripts/deploy-pull.sh", self.seed / "scripts/deploy-pull.sh")
+        shutil.copyfile(ROOT / "scripts/install-deploy-hook.sh", self.seed / "scripts/install-deploy-hook.sh")
+        (self.seed / "scripts/git-hooks").mkdir()
+        shutil.copyfile(ROOT / "scripts/git-hooks/post-merge", self.seed / "scripts/git-hooks/post-merge")
         (self.seed / "scripts/deploy-production.sh").write_text(
             '#!/usr/bin/env bash\n'
             'echo attempt >> .git/test-deploy-log\n'
@@ -58,11 +61,18 @@ class DeploymentPullTest(unittest.TestCase):
             "GIT_TERMINAL_PROMPT": "0",
         }
 
-    def poll(self, *arguments, **environment):
+    def run_in_production(self, *arguments, **environment):
         # Set PATH inside Bash to avoid its Windows startup PATH normalization removing the fixture bin.
-        command = 'fixture_bin=$1; if command -v cygpath >/dev/null; then fixture_bin=$(cygpath -u "$fixture_bin"); fi; export PATH="$fixture_bin:$PATH"; shift; bash scripts/deploy-pull.sh "$@"'
+        command = 'fixture_bin=$1; if command -v cygpath >/dev/null; then fixture_bin=$(cygpath -u "$fixture_bin"); fi; export PATH="$fixture_bin:$PATH"; shift; "$@"'
         return subprocess.run([BASH, "--noprofile", "--norc", "-c", command, "test", self.fake_bin.as_posix(), *arguments],
                               cwd=self.production, env={**self.environment, **environment}, capture_output=True, text=True)
+
+    def poll(self, *arguments, **environment):
+        return self.run_in_production("bash", "scripts/deploy-pull.sh", *arguments, **environment)
+
+    def install_hook(self):
+        result = self.run_in_production("bash", "scripts/install-deploy-hook.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def attempts(self):
         log = self.production / ".git/test-deploy-log"
@@ -83,13 +93,19 @@ class DeploymentPullTest(unittest.TestCase):
         self.assertEqual(self.poll().returncode, 0)
         self.assertEqual(self.attempts(), 1)
 
-    def test_new_commit_fast_forwards_and_deploys(self):
+    def test_new_commit_deploys_automatically_only_when_the_server_pulls(self):
+        self.install_hook()
         self.assertEqual(self.poll().returncode, 0)
         expected = self.push_change()
-        result = self.poll()
+        self.assertEqual(self.poll().returncode, 0)
+        self.assertEqual(self.attempts(), 1)
+        self.assertNotEqual(self.git("rev-parse", "HEAD", cwd=self.production), expected)
+        result = self.run_in_production("git", "pull", "--ff-only", "origin", "main")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.production), expected)
         self.assertEqual((self.production / ".git/mafolder-last-deployed").read_text().strip(), expected)
+        self.assertEqual(self.attempts(), 2)
+        self.assertEqual(self.run_in_production("git", "pull", "--ff-only", "origin", "main").returncode, 0)
         self.assertEqual(self.attempts(), 2)
 
     def test_failed_deployment_waits_then_can_retry_without_a_new_commit(self):
@@ -118,6 +134,7 @@ class DeploymentPullTest(unittest.TestCase):
         self.assertEqual(self.attempts(), 0)
 
     def test_divergent_production_commit_is_not_overwritten(self):
+        self.install_hook()
         self.git("config", "user.name", "Deployment test", cwd=self.production)
         self.git("config", "user.email", "deploy@example.test", cwd=self.production)
         (self.production / "local.txt").write_text("Local commit\n")
@@ -125,11 +142,54 @@ class DeploymentPullTest(unittest.TestCase):
         self.git("commit", "-m", "Local commit", cwd=self.production)
         self.push_change()
         before = self.git("rev-parse", "HEAD", cwd=self.production)
-        result = self.poll()
+        result = self.run_in_production("git", "pull", "--ff-only", "origin", "main")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("cannot fast-forward", result.stderr)
+        self.assertIn("fast-forward", result.stderr)
         self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.production), before)
         self.assertEqual(self.attempts(), 0)
+
+    def test_existing_post_merge_hook_is_preserved(self):
+        hook = self.production / ".git/hooks/post-merge"
+        content = "#!/usr/bin/env bash\necho existing-hook\n"
+        hook.write_text(content)
+        result = self.run_in_production("bash", "scripts/install-deploy-hook.sh")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("preserved", result.stderr)
+        self.assertEqual(hook.read_text(), content)
+
+    def test_custom_hook_directory_is_preserved(self):
+        self.git("config", "core.hooksPath", "custom-hooks", cwd=self.production)
+        result = self.run_in_production("bash", "scripts/install-deploy-hook.sh")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("core.hooksPath", result.stderr)
+        self.assertEqual(self.git("config", "core.hooksPath", cwd=self.production), "custom-hooks")
+
+    def test_failed_hook_keeps_the_pulled_commit_and_can_retry_without_another_pull(self):
+        self.install_hook()
+        self.assertEqual(self.poll().returncode, 0)
+        previous = self.git("rev-parse", "HEAD", cwd=self.production)
+        (self.production / ".git/fail-deploy").touch()
+        expected = self.push_change()
+        result = self.run_in_production("git", "pull", "--ff-only", "origin", "main")
+        self.assertIn("deployment failed", result.stderr.lower())
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.production), expected)
+        self.assertEqual((self.production / ".git/mafolder-last-deployed").read_text().strip(), previous)
+        (self.production / ".git/fail-deploy").unlink()
+        self.assertEqual(self.poll("--force").returncode, 0)
+        self.assertEqual((self.production / ".git/mafolder-last-deployed").read_text().strip(), expected)
+
+    def test_other_branches_do_not_trigger_deployment(self):
+        self.install_hook()
+        self.git("checkout", "-b", "preview", cwd=self.production)
+        self.push_change()
+        result = self.run_in_production("git", "pull", "--ff-only", "origin", "main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.attempts(), 0)
+
+    def test_force_rebuilds_an_already_deployed_commit(self):
+        self.assertEqual(self.poll().returncode, 0)
+        self.assertEqual(self.poll("--force").returncode, 0)
+        self.assertEqual(self.attempts(), 2)
 
 
 if __name__ == "__main__":

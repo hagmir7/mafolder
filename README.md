@@ -74,29 +74,41 @@ Use `https://mafolder.com` for the frontend and `https://api.mafolder.com` for L
 4. Apply the values in `frontend/.env.production.example` to the frontend's production environment. Merge the domain settings in `backend/.env.production.example` into the existing backend `.env`; retain the existing application key, database, storage, and mail configuration. Replace existing values rather than adding duplicate entries.
 5. Update any existing `NEXT_PUBLIC_API_URL` and `SITE_URL` overrides in `~/.config/mafolder/deploy.env`, cPanel's Node environment, and GitHub Actions variables. They override the deployment defaults. Rebuild the frontend and run `php artisan config:cache` and `php artisan queue:restart` in the backend, or run the normal deployment script.
 
-### Automatic deployment to o2switch
+### Deployment after a manual production pull
 
-#### Recommended: server pull using cPanel Cron Jobs (no API token)
+Production updates only when an operator pulls `main` on the server. GitHub pushes do not trigger a deployment workflow or fetch code on production. The GitHub workflow is a manually opened instruction page only; it has no production credentials or deployment commands.
 
-The default deployment mode is **server pull**. A cPanel cron job checks GitHub `main` every minute and runs `scripts/deploy-production.sh` when there is a new commit or an earlier deployment did not finish successfully. This requires no cPanel API token and no incoming SSH connection from GitHub. GitHub Actions only displays a notice in this mode; its green result does not mean production has deployed. Verify the server log instead.
-
-In **cPanel → Terminal**, install the latest scripts and run the first deployment:
+Remove the old deployment-polling cron entry before setup; keep the queue and scheduler jobs. After these scripts are available on the server, run this one-time setup in cPanel Terminal:
 
 ```sh
 cd /home/agha6919/public_html/mafolder
 git pull --ff-only origin main
+bash scripts/install-deploy-hook.sh
 bash scripts/deploy-pull.sh
 ```
 
-Then open **cPanel → Cron Jobs**, select **Once Per Minute**, and enter this as the **Command** (the schedule is selected separately in cPanel):
+The installer adds a repository-local `post-merge` hook only in that checkout. Existing custom hooks or a custom `core.hooksPath` are preserved: the installer stops and explains how to chain the deployment command manually. Do not install the production hook in a development checkout.
+
+For later updates, run only:
 
 ```sh
-/bin/bash /home/agha6919/public_html/mafolder/scripts/deploy-pull.sh >> /home/agha6919/mafolder-deploy.log 2>&1
+cd /home/agha6919/public_html/mafolder
+git pull --ff-only origin main
 ```
 
-Pushes to `main` are detected at the next poll, then production installs dependencies, builds Next.js, runs migrations, refreshes Laravel configuration, restarts Passenger and workers, drains pending jobs once, and checks both public URLs. The first run deploys the current commit even if Git is already up to date. A lock prevents overlapping cron/SSH deployments. Unchanged successfully deployed commits do not rebuild. Failed deployments retry after five minutes; a new commit is eligible immediately. Retry manually with `bash scripts/deploy-pull.sh --force`. Read the log using `tail -n 80 /home/agha6919/mafolder-deploy.log`.
+After Git updates `main`, the hook automatically runs dependency installation when needed, the frontend build, migrations, storage initialization, configuration refresh, application/queue restart, and health checks. An unchanged successfully deployed commit does not rebuild. Other branches do not deploy. A deployment lock prevents overlapping runs, and tracked local edits stop deployment for review.
 
-The script attempts to locate the existing cPanel Node environment from `frontend/node_modules` or the account's Node 22/24 environment directories. If detection fails, or PHP/Composer require custom paths, create a private configuration file at `~/.config/mafolder/deploy.env` with the appropriate values:
+Remove the old cPanel deployment-polling cron entry for `scripts/deploy-pull.sh`. That script now deploys only the commit already checked out; it never fetches or merges GitHub changes. Keep the separate queue and scheduler cron jobs below.
+
+If deployment fails, the pulled commit remains checked out and is not marked successfully deployed. Fix the reported error and retry without another pull:
+
+```sh
+bash scripts/deploy-pull.sh --force
+```
+
+`--force` also rebuilds the current commit after environment-only changes. Migrations are forward-only; deployment failures do not roll back the database. Keep regular backups.
+
+The script locates the existing cPanel Node environment from `frontend/node_modules` or the account's Node 22/24 environment directories. If detection fails or PHP/Composer need custom paths, configure `~/.config/mafolder/deploy.env` outside the repository:
 
 ```sh
 NODE_ACTIVATE='/exact/path/from/cpanel/nodevenv/frontend/22/bin/activate'
@@ -106,52 +118,9 @@ NEXT_PUBLIC_API_URL='https://api.mafolder.com'
 SITE_URL='https://mafolder.com'
 ```
 
-Use the activation-file path after `source` in **Setup Node.js App** and paths reported by `command -v php` / `command -v composer` in your working terminal. These are server paths, not GitHub secrets. Unset optional entries to use the existing command search path. Keep this configuration outside the repository. The backend and frontend production `.env` files stay on the server. A public repository can use HTTPS `origin` without any GitHub credentials. A private repository still needs non-interactive Git read access, such as a read-only GitHub deploy key stored on the server; no cPanel API token is needed.
+Use the activation path shown by cPanel's Setup Node.js App and paths reported by `command -v php` and `command -v composer`. Unset optional entries to use existing defaults. Production environment files, uploaded files, and database configuration remain on the server.
 
-Leave `PRODUCTION_DEPLOY_MODE` unset or set it to `pull` in GitHub Actions variables. The older SSH deployment job will be skipped. Keep the separate queue and scheduler cron jobs described below; deployment polling does not replace them. Do not run `git reset --hard` to resolve tracked-file edits: the deployment deliberately stops so you can review those edits. Migrations are forward-only and are not automatically rolled back on failure.
-
-Run the isolated Git-based polling checks with `python scripts/tests/test_deploy_pull.py`. They use temporary local repositories and do not contact production or GitHub.
-
-#### Optional: GitHub Actions over SSH
-
-The older SSH workflow requires `PRODUCTION_DEPLOY_MODE=ssh` in GitHub Actions variables. Only use it if your account supports SSH access from the runner. It connects using SSH, fast-forwards the existing production checkout, installs Composer dependencies, runs `npm ci` and the Webpack production build, copies standalone assets, clears Laravel caches, runs migrations, initializes private storage, caches configuration, restarts queue workers, touches `frontend/tmp/restart.txt` for Passenger, processes pending queue jobs once, and checks the frontend and API URLs. Concurrent deployments are serialized. Local edits to tracked production files stop deployment rather than being overwritten. The production `.env` files, database, and uploaded files remain on the server.
-
-Before the first deployment:
-
-1. Confirm the server checkout is on `main` with an `origin` remote that can pull without a password prompt. Private repositories need a separate read-only GitHub deploy key on the server. Resolve any tracked-file edits before enabling automation. Keep your normal database backups: deployments run forward migrations with `--force`; they do not roll back migrations automatically.
-2. Create a dedicated SSH key for deployment and authorize its **public** key for the cPanel account. Store the unencrypted private key only in GitHub Actions secrets. Do not use or commit your cPanel password.
-3. In [repository Actions secrets](https://github.com/hagmir7/mafolder/settings/secrets/actions), add the following repository secrets (or secrets in a GitHub environment named `production`):
-
-| Secret | Value |
-| --- | --- |
-| `PRODUCTION_SSH_HOST` | Your actual o2switch SSH hostname from the hosting account, without `https://` |
-| `PRODUCTION_SSH_USER` | `agha6919` |
-| `PRODUCTION_SSH_KEY` | The complete private deployment key, including its BEGIN/END lines |
-| `PRODUCTION_SSH_KNOWN_HOSTS` | Verified SSH host-key entries for that hostname and port |
-| `PRODUCTION_CPANEL_SERVER` | Your actual cPanel server hostname, e.g. `YOUR_SERVER.o2switch.net`, without a protocol, path, or port; required for automatic SSH IP authorization |
-| `PRODUCTION_CPANEL_API_TOKEN` | A deployment API token created in cPanel's **Manage API Tokens / Créer un jeton d'API** tool; required for automatic SSH IP authorization |
-
-Obtain host-key entries with `ssh-keyscan -p 22 YOUR_SSH_HOST`, verify their fingerprints through a trusted existing connection or the hosting provider, then store the verified entries in `PRODUCTION_SSH_KNOWN_HOSTS`. The workflow requires host-key verification.
-
-4. In [repository Actions variables](https://github.com/hagmir7/mafolder/settings/variables/actions), set `PRODUCTION_NODE_ACTIVATE` to the activation-file path shown by **cPanel → Setup Node.js App**. For example, if cPanel shows `source /home/agha6919/nodevenv/public_html/mafolder/frontend/22/bin/activate && cd ...`, enter only `/home/agha6919/nodevenv/public_html/mafolder/frontend/22/bin/activate`. Use the exact path from your account. This is required unless Node 22 and npm are already available to non-interactive SSH sessions.
-
-| Optional variable | Default |
-| --- | --- |
-| `PRODUCTION_SSH_PORT` | `22` |
-| `PRODUCTION_APP_PATH` | `/home/agha6919/public_html/mafolder` |
-| `PRODUCTION_PHP_BINARY` | `php` (set the full PHP CLI path if necessary) |
-| `PRODUCTION_COMPOSER_BINARY` | `composer` |
-| `NEXT_PUBLIC_API_URL` | `https://api.mafolder.com` |
-| `SITE_URL` | `https://mafolder.com` |
-| `PRODUCTION_RUNNER` | `ubuntu-latest` (or the unique label of your Linux runner with an authorized fixed IP) |
-
-Other frontend settings, including operator name, support email, and indexing, are read from the existing frontend production environment files. cPanel runtime variables alone are not available to an SSH build; put build settings in `frontend/.env.production` on the server. Keep `frontend/server.js` as the cPanel startup file. PHP CLI must have ZIP enabled. The script does not change application keys or storage drivers.
-
-**o2switch SSH networking:** o2switch requires the connecting IP to be authorized through cPanel's SSH authorization tool. Standard GitHub-hosted runners change IP addresses. Set `PRODUCTION_CPANEL_SERVER` and `PRODUCTION_CPANEL_API_TOKEN` to enable automatic authorization: the workflow determines the runner's IPv4 address, uses the cPanel `SshWhitelist` API to authorize it, waits for SSH connectivity, and removes only the entries it added when the job finishes (including failures). Existing manual exceptions are preserved. A full exception list stops the job and asks you to free an unused slot. Failed cleanup appears as a workflow warning; remove that runner IP in cPanel before the five-slot quota fills. Set `PRODUCTION_RUNNER` to `ubuntu-latest`, or leave it unset, for standard GitHub runners. Alternatively, with both cPanel secrets unset, use your own Linux runner whose IP is already authorized. A timeout is a network/port problem before SSH key authentication; changing the private key does not resolve it. See [o2switch's CI/CD firewall API documentation](https://faq.o2switch.fr/cpanel/outils/exception-parefeu/), [SSH access](https://faq.o2switch.fr/guides/webmastering/connexion-ssh/), and [Node.js environment activation](https://faq.o2switch.fr/cpanel/logiciels/hebergement-nodejs-multi-version/).
-
-The cPanel API uses its HTTPS hostname on port 2083 with normal certificate verification; the SSH host can remain an IP address. Generate a dedicated cPanel API token and add it to GitHub Secrets; do not put tokens in code, URLs, or workflow logs. If the API rejects authentication, check the token, account name, and any provider-specific authentication requirements before retrying. The workflow never clears all SSH exceptions.
-
-Workflow firewall regression checks run locally with `python scripts/tests/test_deploy_workflow.py` after Composer development dependencies are installed; these tests mock all network calls and never contact production.
+Run the isolated deployment checks with `python -B -m unittest discover -s scripts/tests -p 'test_deploy_*.py' -v`. They use local fixtures and temporary Git repositories without contacting production or GitHub.
 
 Keep recurring queue and scheduler jobs configured in **cPanel → Cron Jobs**. Deployment only drains the queue once; it cannot process files uploaded later. For this installation, use these two commands every minute, replacing `PHP84` with your full PHP CLI path:
 

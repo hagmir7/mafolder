@@ -1,10 +1,46 @@
-.cache/
-node_modules/
+# Local configuration and secrets
 .env
-*.log
+.env.*
+!.env.example
+!.env.*.example
+
+# Installed dependencies and build output
+node_modules/
+backend/vendor/
 frontend/.next/
+frontend/out/
+frontend/.turbo/
+frontend/.vercel/
+*.tsbuildinfo
+
+# Test reports and caches
+.cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.phpunit.cache/
+.phpunit.result.cache
+.coverage
+.coverage.*
+coverage/
+htmlcov/
+.nyc_output/
 frontend/playwright-report/
 frontend/test-results/
-backend/vendor/
+frontend/blob-report/
+
+# Runtime data
+*.log
+frontend/tmp/
 backend/database/*.sqlite
+backend/database/*.sqlite-*
 backend/storage/app/private/*
+
+# Local editor and operating-system artifacts
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
