@@ -74,6 +74,25 @@ Use `https://mafolder.com` for the frontend and `https://api.mafolder.com` for L
 4. Apply the values in `frontend/.env.production.example` to the frontend's production environment. Merge the domain settings in `backend/.env.production.example` into the existing backend `.env`; retain the existing application key, database, storage, and mail configuration. Replace existing values rather than adding duplicate entries.
 5. Update any existing `NEXT_PUBLIC_API_URL` and `SITE_URL` overrides in `~/.config/mafolder/deploy.env`, cPanel's Node environment, and GitHub Actions variables. They override the deployment defaults. Rebuild the frontend and run `php artisan config:cache` and `php artisan queue:restart` in the backend, or run the normal deployment script.
 
+### Sending email through the o2switch mailbox
+
+Create or confirm the `contact@mafolder.com` mailbox in cPanel's Email Accounts. Open Connect Devices and confirm the SMTP hostname. The production example uses the previously configured hosting server, `vacca.o2switch.net`, with SSL/TLS on port 465 (`MAIL_SCHEME=smtps`). Use the complete mailbox address as `MAIL_USERNAME` and the mailbox password as `MAIL_PASSWORD`, not the cPanel account password. See the [o2switch mailbox settings](https://faq.o2switch.fr/cpanel/emails/adresse-email/).
+
+Merge the mail settings from `backend/.env.production.example` into the server's existing `backend/.env`, replacing existing mail keys. Set the real mailbox password only on the server. `MAIL_MAILER` must be `smtp`; the `log` mailer records messages without delivering them. `MAIL_URL=null` prevents an older SMTP URL from overriding the separate hostname and credential settings.
+
+Then run on production:
+
+```sh
+cd /home/agha6919/public_html/mafolder/backend
+php artisan config:cache
+php artisan queue:restart
+php artisan sharing:mail-test contact@mafolder.com
+```
+
+The test sends one message immediately without waiting for a queue worker. Success means the SMTP server accepted it; check the inbox and spam folder. The command does not print credentials. Transfer-link delivery still needs the queue worker or queue cron described below. Verification and password-reset emails use the same configured sender. Transfer emails use the verified user's address as Reply-To while the authenticated service mailbox sends the message.
+
+Check cPanel's Email Deliverability page for valid SPF and DKIM records for `mafolder.com`. If DNS is hosted elsewhere, publish the exact records provided by cPanel at that DNS provider.
+
 ### Deployment after a manual production pull
 
 Production updates only when an operator pulls `main` on the server. GitHub pushes do not trigger a deployment workflow or fetch code on production. The GitHub workflow is a manually opened instruction page only; it has no production credentials or deployment commands.
