@@ -17,7 +17,7 @@ main() {
   [[ "$(git branch --show-current)" == main ]] || { echo 'Production must be on main.' >&2; return 1; }
   lock_file=$(git rev-parse --git-path mafolder-deploy.lock)
   exec 9>"$lock_file"
-  flock -n 9 || return 0
+  flock -n 9 || { echo 'A deployment is already running; this run was skipped.'; return 0; }
   [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo 'Deployment stopped: tracked production files have local edits.' >&2; return 1; }
 
   config_file=${MAFOLDER_DEPLOY_CONFIG:-${HOME:?}/.config/mafolder/deploy.env}
@@ -47,13 +47,19 @@ main() {
   attempt_file=$(git rev-parse --git-path mafolder-last-deploy-attempt)
   previous=''
   if [[ -f "$state_file" ]]; then previous=$(cat "$state_file"); fi
-  if [[ "$previous" == "$target" && "${1:-}" != --force ]]; then return 0; fi
+  if [[ "$previous" == "$target" && "${1:-}" != --force ]]; then
+    echo "Commit ${target:0:12} is already deployed. To rebuild: bash scripts/deploy-pull.sh --force"
+    return 0
+  fi
 
   now=$(date +%s)
   if [[ -f "$attempt_file" && "${1:-}" != --force ]]; then
     attempt_sha='' attempt_time=''
     read -r attempt_sha attempt_time < "$attempt_file" || true
-    if [[ "$attempt_sha" == "$target" && "$attempt_time" =~ ^[0-9]{1,12}$ ]] && (( now - attempt_time < 300 )); then return 0; fi
+    if [[ "$attempt_sha" == "$target" && "$attempt_time" =~ ^[0-9]{1,12}$ ]] && (( now - attempt_time < 300 )); then
+      echo 'A recent deployment attempt did not finish successfully. Retry now with: bash scripts/deploy-pull.sh --force' >&2
+      return 1
+    fi
   fi
   printf '%s %s\n' "$target" "$now" > "$attempt_file"
   printf '[%s] Deploying checked-out main commit %s\n' "$(date -u +%FT%TZ)" "$target"

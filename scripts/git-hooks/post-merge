@@ -6,6 +6,7 @@ app_root=$(git rev-parse --show-toplevel)
 cd -- "$app_root"
 [[ "$(git branch --show-current)" == main ]] || exit 0
 
+echo '[MaFolder] main updated; checking deployment.'
 if ! bash scripts/deploy-pull.sh; then
   echo 'Git updated main, but deployment failed. The pull has not been rolled back.' >&2
   echo 'Fix the error, then run: bash scripts/deploy-pull.sh --force' >&2

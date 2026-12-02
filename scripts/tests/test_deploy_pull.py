@@ -90,14 +90,18 @@ class DeploymentPullTest(unittest.TestCase):
         result = self.poll()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.attempts(), 1)
-        self.assertEqual(self.poll().returncode, 0)
+        skipped = self.poll()
+        self.assertEqual(skipped.returncode, 0)
+        self.assertIn("already deployed", skipped.stdout)
         self.assertEqual(self.attempts(), 1)
 
     def test_new_commit_deploys_automatically_only_when_the_server_pulls(self):
         self.install_hook()
         self.assertEqual(self.poll().returncode, 0)
         expected = self.push_change()
-        self.assertEqual(self.poll().returncode, 0)
+        skipped = self.poll()
+        self.assertEqual(skipped.returncode, 0)
+        self.assertIn("already deployed", skipped.stdout)
         self.assertEqual(self.attempts(), 1)
         self.assertNotEqual(self.git("rev-parse", "HEAD", cwd=self.production), expected)
         result = self.run_in_production("git", "pull", "--ff-only", "origin", "main")
@@ -114,7 +118,9 @@ class DeploymentPullTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Deployment failed", result.stderr)
         self.assertFalse((self.production / ".git/mafolder-last-deployed").exists())
-        self.assertEqual(self.poll().returncode, 0)
+        skipped = self.poll()
+        self.assertNotEqual(skipped.returncode, 0)
+        self.assertIn("--force", skipped.stderr)
         self.assertEqual(self.attempts(), 1)
         (self.production / ".git/fail-deploy").unlink()
         result = self.poll("--force")
@@ -130,7 +136,9 @@ class DeploymentPullTest(unittest.TestCase):
         self.assertEqual(self.attempts(), 0)
 
     def test_existing_deployment_lock_skips_another_poll(self):
-        self.assertEqual(self.poll(TEST_LOCKED="1").returncode, 0)
+        skipped = self.poll(TEST_LOCKED="1")
+        self.assertEqual(skipped.returncode, 0)
+        self.assertIn("already running", skipped.stdout)
         self.assertEqual(self.attempts(), 0)
 
     def test_divergent_production_commit_is_not_overwritten(self):

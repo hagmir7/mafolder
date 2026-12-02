@@ -20,5 +20,9 @@ mkdir -p "$hook_directory"
 cp -- scripts/git-hooks/post-merge "$hook"
 chmod +x "$hook"
 printf 'Installed deployment after pulls into main. Pushes do not deploy.\n'
+printf 'Hook: %s\n' "$hook"
+if [[ "$(git config --get pull.rebase || true)" == true ]]; then
+  printf 'Your Git pull uses rebase. Use git -c pull.rebase=false pull --ff-only origin main so the post-merge hook runs.\n'
+fi
 printf 'Next: git pull --ff-only origin main\n'
 printf 'Deploy the current checkout once with: bash scripts/deploy-pull.sh\n'
