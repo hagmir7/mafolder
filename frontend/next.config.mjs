@@ -5,6 +5,16 @@ const storage =
   process.env.NEXT_PUBLIC_STORAGE_ORIGIN || "http://storage.localhost:9000";
 export default {
   output: "standalone",
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www\\.mafolder\\.com" }],
+        destination: "https://mafolder.com/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {

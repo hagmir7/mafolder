@@ -47,6 +47,29 @@ test("indexing requires explicit opt-in and a public HTTPS hostname", () => {
   );
 });
 
+test("MaFolder canonical URLs always use HTTPS without www", () => {
+  for (const origin of ["https://www.mafolder.com", "http://www.mafolder.com", "http://mafolder.com", "https://mafolder.com"]) {
+    const production = getSiteConfig({ SITE_URL: origin, SEO_INDEXING_ENABLED: "true" });
+    assert.equal(production.url, "https://mafolder.com");
+    assert.equal(production.indexingEnabled, true);
+    assert.ok(createSitemap(production).every(entry => new URL(entry.url).origin === "https://mafolder.com"));
+  }
+  assert.equal(getSiteConfig({ SITE_URL: "https://www.mafolder.com" }).indexingEnabled, false);
+  assert.equal(getSiteConfig({ SITE_URL: "http://localhost:3000" }).url, "http://localhost:3000");
+});
+
+test("www redirects target the canonical domain and do not match API or lookalike hosts", async () => {
+  const { default: config } = await import("../next.config.mjs");
+  const redirects = await config.redirects();
+  const rule = redirects.find(rule => rule.has?.some(condition => condition.type === "host"));
+  assert.equal(rule.source, "/:path*");
+  assert.equal(rule.destination, "https://mafolder.com/:path*");
+  assert.equal(rule.permanent, true);
+  const host = new RegExp(`^${rule.has[0].value}$`);
+  assert.ok(host.test("www.mafolder.com"));
+  for (const other of ["mafolder.com", "api.mafolder.com", "localhost", "wwwXmafolderXcom", "www.mafolder.com.evil.test"]) assert.ok(!host.test(other));
+});
+
 test("sitemap contains only public pages and is empty when indexing is disabled", () => {
   const production = {
     url: "https://parcel.example.com",

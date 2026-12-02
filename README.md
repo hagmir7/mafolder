@@ -64,6 +64,16 @@ ClamAV is not required when `MALWARE_SCANNING_ENABLED=false`. Preparation runs i
 
 Build the Next.js frontend on the hosting platform with `NEXT_PUBLIC_API_URL` and `SITE_URL` set to the public HTTPS origins. Copy `.next/static` into `.next/standalone/.next/static` and `public` into `.next/standalone/public` if present. Set cPanel's application startup file to the included `frontend/server.js`, then restart the application. Application source should live outside the domain document root; the API domain must point only to `backend/public`.
 
+### Production domain: mafolder.com
+
+Use `https://mafolder.com` for the frontend and `https://api.mafolder.com` for Laravel. `www.mafolder.com` redirects permanently to `https://mafolder.com`, preserving the page path and query string.
+
+1. Point the apex domain and `api` DNS records to the o2switch server IP. Point `www` to `mafolder.com` with a CNAME record.
+2. Add the domain and its `www` alias in cPanel, and set the Node application's URL to `mafolder.com`. Both frontend hostnames must reach the same application. Point the API subdomain's document root to `backend/public`.
+3. Install SSL certificates for `mafolder.com`, `www.mafolder.com`, and `api.mafolder.com`, then enable HTTPS in cPanel.
+4. Apply the values in `frontend/.env.production.example` to the frontend's production environment. Merge the domain settings in `backend/.env.production.example` into the existing backend `.env`; retain the existing application key, database, storage, and mail configuration. Replace existing values rather than adding duplicate entries.
+5. Update any existing `NEXT_PUBLIC_API_URL` and `SITE_URL` overrides in `~/.config/mafolder/deploy.env`, cPanel's Node environment, and GitHub Actions variables. They override the deployment defaults. Rebuild the frontend and run `php artisan config:cache` and `php artisan queue:restart` in the backend, or run the normal deployment script.
+
 ### Automatic deployment to o2switch
 
 #### Recommended: server pull using cPanel Cron Jobs (no API token)
@@ -92,8 +102,8 @@ The script attempts to locate the existing cPanel Node environment from `fronten
 NODE_ACTIVATE='/exact/path/from/cpanel/nodevenv/frontend/22/bin/activate'
 PHP_BINARY='/full/path/to/php'
 COMPOSER_BINARY='/full/path/to/composer'
-NEXT_PUBLIC_API_URL='https://api.subc.in'
-SITE_URL='https://subc.in'
+NEXT_PUBLIC_API_URL='https://api.mafolder.com'
+SITE_URL='https://mafolder.com'
 ```
 
 Use the activation-file path after `source` in **Setup Node.js App** and paths reported by `command -v php` / `command -v composer` in your working terminal. These are server paths, not GitHub secrets. Unset optional entries to use the existing command search path. Keep this configuration outside the repository. The backend and frontend production `.env` files stay on the server. A public repository can use HTTPS `origin` without any GitHub credentials. A private repository still needs non-interactive Git read access, such as a read-only GitHub deploy key stored on the server; no cPanel API token is needed.
@@ -131,8 +141,8 @@ Obtain host-key entries with `ssh-keyscan -p 22 YOUR_SSH_HOST`, verify their fin
 | `PRODUCTION_APP_PATH` | `/home/agha6919/public_html/mafolder` |
 | `PRODUCTION_PHP_BINARY` | `php` (set the full PHP CLI path if necessary) |
 | `PRODUCTION_COMPOSER_BINARY` | `composer` |
-| `NEXT_PUBLIC_API_URL` | `https://api.subc.in` |
-| `SITE_URL` | `https://subc.in` |
+| `NEXT_PUBLIC_API_URL` | `https://api.mafolder.com` |
+| `SITE_URL` | `https://mafolder.com` |
 | `PRODUCTION_RUNNER` | `ubuntu-latest` (or the unique label of your Linux runner with an authorized fixed IP) |
 
 Other frontend settings, including operator name, support email, and indexing, are read from the existing frontend production environment files. cPanel runtime variables alone are not available to an SSH build; put build settings in `frontend/.env.production` on the server. Keep `frontend/server.js` as the cPanel startup file. PHP CLI must have ZIP enabled. The script does not change application keys or storage drivers.

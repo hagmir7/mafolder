@@ -14,8 +14,8 @@ fi
 
 PHP_BINARY=${PHP_BINARY:-php}
 COMPOSER_BINARY=${COMPOSER_BINARY:-composer}
-export NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://api.subc.in}
-export SITE_URL=${SITE_URL:-https://subc.in}
+export NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://api.mafolder.com}
+export SITE_URL=${SITE_URL:-https://mafolder.com}
 export NODE_ENV=production
 
 for binary in "$PHP_BINARY" "$COMPOSER_BINARY" node npm curl flock; do
@@ -26,7 +26,18 @@ done
 node -e 'if (Number(process.versions.node.split(".")[0]) < 22) { console.error("Activate Node.js 22 or newer in cPanel."); process.exit(1); }'
 
 cd "$app_root/backend"
-"$COMPOSER_BINARY" install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+dependency_hash=$("$PHP_BINARY" -r 'echo hash("sha256", file_get_contents("composer.json")."\n".file_get_contents("composer.lock"));')
+dependency_state=vendor/composer/.mafolder-dependency-hash
+installed_hash=''
+if [[ -f "$dependency_state" ]]; then installed_hash=$(cat "$dependency_state"); fi
+if [[ -f vendor/autoload.php && "$installed_hash" == "$dependency_hash" ]]; then
+  echo 'Backend dependencies unchanged; skipping Composer.'
+else
+  echo 'Installing backend dependencies with standard autoloading (no optimization scan).'
+  "$COMPOSER_BINARY" install --no-dev --prefer-dist --no-interaction --no-progress
+  printf '%s\n' "$dependency_hash" > "$dependency_state.tmp"
+  mv -- "$dependency_state.tmp" "$dependency_state"
+fi
 
 cd "$app_root/frontend"
 npm ci --include=dev --no-audit --no-fund

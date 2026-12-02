@@ -25,6 +25,11 @@ export function getSiteConfig(env = process.env) {
     throw new Error("SITE_URL must be an HTTP(S) origin without credentials.");
   }
   const host = url.hostname.toLowerCase();
+  if (["mafolder.com", "www.mafolder.com"].includes(host)) {
+    url.hostname = "mafolder.com";
+    url.protocol = "https:";
+    url.port = "";
+  }
   const local =
     host === "localhost" ||
     !host.includes(".") ||

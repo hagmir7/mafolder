@@ -38,8 +38,8 @@ jobs:
       NODE_ACTIVATE: ${{ vars.PRODUCTION_NODE_ACTIVATE }}
       PHP_BINARY: ${{ vars.PRODUCTION_PHP_BINARY || 'php' }}
       COMPOSER_BINARY: ${{ vars.PRODUCTION_COMPOSER_BINARY || 'composer' }}
-      NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.subc.in' }}
-      SITE_URL: ${{ vars.SITE_URL || 'https://subc.in' }}
+      NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.mafolder.com' }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://mafolder.com' }}
       DEPLOY_SHA: ${{ github.sha }}
       CPANEL_SERVER: ${{ secrets.PRODUCTION_CPANEL_SERVER }}
       CPANEL_API_TOKEN: ${{ secrets.PRODUCTION_CPANEL_API_TOKEN }}
