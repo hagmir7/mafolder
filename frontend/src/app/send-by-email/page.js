@@ -4,7 +4,7 @@ import EmailTransfer from "@/components/EmailTransfer";
 import StructuredData from "@/components/StructuredData";
 import { publicMetadata, site } from "@/lib/seo";
 
-const title = "Send Large Files by Email with a Verified Sender";
+const title = "Send Large Files by Email";
 const description = "Upload files and email a private MaFolder download link to your recipient. Send from your verified account, with optional passwords, expiry dates, and download limits.";
 export const metadata = publicMetadata({ title, description, path: "/send-by-email" });
 const questions = [

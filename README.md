@@ -89,7 +89,7 @@ php artisan queue:restart
 php artisan sharing:mail-test contact@mafolder.com
 ```
 
-The test sends one message immediately without waiting for a queue worker. Success means the SMTP server accepted it; check the inbox and spam folder. The command does not print credentials. Transfer-link delivery still needs the queue worker or queue cron described below. Verification and password-reset emails use the same configured sender. Transfer emails use the verified user's address as Reply-To while the authenticated service mailbox sends the message.
+The test sends one message immediately without waiting for a queue worker. Success means the SMTP server accepted it; check the inbox and spam folder. The command does not print credentials. Transfer-link emails now attempt SMTP delivery immediately during the Send request, without waiting for a queue worker or cron. A successful response confirms SMTP acceptance. Existing queued deliveries can be retried with Send now; SMTP failures can be retried without another upload. Other background tasks still need the queue worker. Verification and password-reset emails use the same configured sender. Transfer emails use the verified user's address as Reply-To while the authenticated service mailbox sends the message.
 
 Check cPanel's Email Deliverability page for valid SPF and DKIM records for `mafolder.com`. If DNS is hosted elsewhere, publish the exact records provided by cPanel at that DNS provider.
 

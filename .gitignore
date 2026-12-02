@@ -5,7 +5,7 @@
 !.env.*.example
 
 # Installed dependencies and build output
-node_modules/
+node_modules
 backend/vendor/
 frontend/.next/
 frontend/out/
@@ -31,7 +31,10 @@ frontend/blob-report/
 
 # Runtime data
 *.log
+error_log
+frontend/.htaccess
 frontend/tmp/
+backend/storage/framework/*.lock
 backend/database/*.sqlite
 backend/database/*.sqlite-*
 backend/storage/app/private/*

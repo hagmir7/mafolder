@@ -8,6 +8,7 @@ use App\Models\TransferEmailDelivery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class TransferEmailController extends Controller
 {
@@ -25,13 +26,25 @@ class TransferEmailController extends Controller
             );
             if ($delivery->wasRecentlyCreated || $delivery->state === 'failed') {
                 $delivery->update(['state' => 'queued', 'sender_email' => $request->user()->email]);
-                SendTransferEmail::dispatch($delivery->id)->afterCommit();
             }
 
             return $delivery;
         }, 3);
 
-        return response()->json(['id' => $delivery->id, 'to' => $delivery->recipient, 'state' => $delivery->state], 202);
+        if ($delivery->state === 'queued') {
+            try {
+                SendTransferEmail::dispatchSync($delivery->id);
+            } catch (\Throwable $error) {
+                $delivery->update(['state' => 'failed']);
+                Log::warning('Transfer email send failed.', ['delivery_id' => $delivery->id, 'exception_type' => get_class($error)]);
+
+                return response()->json(['message' => 'The email server could not accept your message. Please retry.', 'id' => $delivery->id, 'to' => $delivery->recipient, 'state' => 'failed'], 503);
+            }
+        }
+        $delivery->refresh();
+        abort_if($delivery->state === 'cancelled', 409, 'The transfer or sender account is no longer available for email delivery.');
+
+        return response()->json(['id' => $delivery->id, 'to' => $delivery->recipient, 'state' => $delivery->state], $delivery->state === 'sent' ? 200 : 202);
     }
 
     public function show(Request $request, Transfer $transfer, TransferEmailDelivery $delivery): JsonResponse

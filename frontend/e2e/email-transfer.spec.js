@@ -1,10 +1,11 @@
 import { test, expect } from "@playwright/test";
 
-async function mockEmailTransfer(page, mode = "verified") {
+async function mockEmailTransfer(page, mode = "verified", deliveryMode = "immediate") {
   let verified = mode === "verified";
   let deliveries = 0;
   let verifications = 0;
   let uploaded = false;
+  let deliveryChecks = 0;
   const user = { id: 1, name: "Email sender", email: "verified-sender@example.test", get email_verified_at() { return verified ? "2026-01-01" : null; } };
   const transfer = { id: "email-transfer", token: "public-email-transfer", title: "email.txt", state: "ready", files: [{ id: "email-file", state: "pending" }] };
   await page.route("**/sanctum/csrf-cookie", route => route.fulfill({ status: 204 }));
@@ -20,14 +21,16 @@ async function mockEmailTransfer(page, mode = "verified") {
       expect(uploaded).toBe(true);
       expect(route.request().postDataJSON()).toEqual({ to: "recipient@example.test" });
       deliveries++;
-      return route.fulfill({ status: 202, json: { id: "delivery-id", to: "recipient@example.test", state: "queued" } });
+      if (deliveryMode === "failure" && deliveries === 1) return route.fulfill({ status: 503, json: { id: "delivery-id", to: "recipient@example.test", state: "failed", message: "The email server could not accept your message. Please retry." } });
+      const waiting = deliveryMode === "waiting" && deliveries === 1;
+      return route.fulfill({ status: waiting ? 202 : 200, json: { id: "delivery-id", to: "recipient@example.test", state: waiting ? "queued" : "sent" } });
     }
-    if (path.endsWith("/email/delivery-id")) return route.fulfill({ json: { id: "delivery-id", to: "recipient@example.test", state: "sent" } });
+    if (path.endsWith("/email/delivery-id")) { deliveryChecks++; return route.fulfill({ json: { id: "delivery-id", to: "recipient@example.test", state: deliveryMode === "waiting" && deliveries === 1 ? "queued" : "sent" } }); }
     if (path.endsWith("/transfers/email-transfer")) return route.fulfill({ json: { data: transfer } });
     return route.fulfill({ json: { complete: true } });
   });
   await page.route("**/email-test-upload", route => route.fulfill({ status: 200, headers: { ETag: '"email-test"' } }));
-  return { deliveries: () => deliveries, verifications: () => verifications };
+  return { deliveries: () => deliveries, verifications: () => verifications, deliveryChecks: () => deliveryChecks };
 }
 
 test("guest sees the public guide and sign-in options without an email form", async ({ page }) => {
@@ -68,6 +71,7 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole("status").filter({ hasText: "Email sent to recipient@example.test" })).toBeVisible();
     await expect(send).toBeDisabled();
     expect(state.deliveries()).toBe(1);
+    expect(state.deliveryChecks()).toBe(0);
     await expect(page.getByLabel("To email", { exact: true })).toHaveValue("recipient@example.test");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
@@ -76,11 +80,39 @@ for (const width of [390, 1440]) {
   });
 }
 
+async function uploadEmailFixture(page) {
+  await page.goto("/send-by-email");
+  await page.getByLabel("To email", { exact: true }).fill("recipient@example.test");
+  await page.getByLabel("Choose files").setInputFiles({ name: "email.txt", mimeType: "text/plain", buffer: Buffer.from("email fixture") });
+  await page.getByRole("button", { name: "Create a transfer", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Send transfer link", exact: true })).toBeEnabled();
+}
+
+test("a waiting delivery can be sent immediately without uploading again", async ({ page }) => {
+  const state = await mockEmailTransfer(page, "verified", "waiting");
+  await uploadEmailFixture(page);
+  await page.getByRole("button", { name: "Send transfer link", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Select Send now" })).toBeVisible();
+  await page.getByRole("button", { name: "Send now", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Email sent to recipient@example.test" })).toBeVisible();
+  expect(state.deliveries()).toBe(2);
+});
+
+test("a failed SMTP attempt shows a retry without another upload", async ({ page }) => {
+  const state = await mockEmailTransfer(page, "verified", "failure");
+  await uploadEmailFixture(page);
+  await page.getByRole("button", { name: "Send transfer link", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "could not accept your message" })).toBeVisible();
+  await page.getByRole("button", { name: "Retry email", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Email sent to recipient@example.test" })).toBeVisible();
+  expect(state.deliveries()).toBe(2);
+});
+
 test("public email guide and metadata are readable without JavaScript", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto(`${baseURL}/send-by-email`);
-  await expect(page).toHaveTitle("Send Large Files by Email with a Verified Sender | MaFolder");
+  await expect(page).toHaveTitle("Send Large Files by Email | MaFolder");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/send-by-email$/);
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", /\/send-by-email$/);

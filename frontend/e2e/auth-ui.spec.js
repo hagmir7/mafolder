@@ -79,7 +79,7 @@ test("password recovery preserves the email and displays confirmation", async ({
   expect(body.email).toBe("sender@example.test");
 });
 
-test("reset form submits the link token and matching password confirmation", async ({ page }) => {
+test("successful password reset redirects to login with a confirmation", async ({ page }) => {
   await anonymousSession(page);
   let body;
   await page.route("**/api/v1/auth/reset-password", (route) => { body = route.request().postDataJSON(); return route.fulfill({ json: { message: "Your password has been reset." } }); });
@@ -87,7 +87,19 @@ test("reset form submits the link token and matching password confirmation", asy
   await expect(page.getByLabel("Email address", { exact: true })).toHaveValue("sender@example.test");
   await page.getByLabel("Password", { exact: true }).fill("a-new-example-password");
   await page.getByRole("button", { name: "Reset password", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Your password has been reset");
+  await expect(page).toHaveURL(/\/login\?reset=success$/);
+  await expect(page.getByRole("heading", { name: "Welcome back", exact: true })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Your password has been reset. Log in with your new password.");
   expect(body.token).toBe("fixture-reset-token");
   expect(body.password_confirmation).toBe("a-new-example-password");
+});
+
+test("a failed password reset stays on the reset form and shows the error", async ({ page }) => {
+  await anonymousSession(page);
+  await page.route("**/api/v1/auth/reset-password", route => route.fulfill({ status: 422, json: { message: "This password reset token is invalid." } }));
+  await page.goto("/reset-password?email=sender%40example.test&token=invalid-token");
+  await page.getByLabel("Password", { exact: true }).fill("a-new-example-password");
+  await page.getByRole("button", { name: "Reset password", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "This password reset token is invalid." })).toBeVisible();
+  await expect(page).toHaveURL(/\/reset-password\?/);
 });

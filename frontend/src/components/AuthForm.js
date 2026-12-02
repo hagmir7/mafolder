@@ -58,8 +58,10 @@ export default function AuthForm({ mode }) {
   const field = "h-11 w-full rounded-lg border bg-white py-2 pl-10 pr-3 text-base text-slate-900 placeholder:text-slate-400 focus:outline-2 focus:outline-offset-1 focus:outline-violet-500 disabled:opacity-60 sm:text-sm dark:bg-slate-950 dark:text-slate-100";
   const border = (invalid) => invalid ? "border-rose-400 dark:border-rose-600" : "border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600";
   useEffect(() => {
-    const email = new URLSearchParams(location.search).get("email");
+    const params = new URLSearchParams(location.search);
+    const email = params.get("email");
     if (email) setValue("email", email);
+    setMessage(mode === "login" && params.get("reset") === "success" ? "Your password has been reset. Log in with your new password." : "");
     setShowPassword(false);
   }, [mode, setValue]);
   useEffect(() => {
@@ -99,6 +101,8 @@ export default function AuthForm({ mode }) {
         queryClient.setQueryData(["me"], session);
         void queryClient.invalidateQueries({ queryKey: ["capabilities"] });
         router.replace(params.get("next") === "/send-by-email" ? "/send-by-email" : "/dashboard");
+      } else if (mode === "reset") {
+        router.replace("/login?reset=success");
       } else setMessage(result.message);
     } catch (e) {
       setError(credentialsAccepted && e.status === 401
