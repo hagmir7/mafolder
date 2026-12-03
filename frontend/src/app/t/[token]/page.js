@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api, bytes } from "@/lib/api";
 import TransferShare from "@/components/TransferShare";
+import AdBanner from "@/components/AdBanner";
 import TransferProcessing from "@/components/TransferProcessing";
 export default function Page({ params }) {
   const { token } = use(params);
@@ -329,6 +330,7 @@ export default function Page({ params }) {
         )}
       </div>
       <TransferShare token={token} />
+      <AdBanner />
       {preview && (
         <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 mt-3">
           <button

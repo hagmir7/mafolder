@@ -194,6 +194,39 @@ The configured publisher is `ca-pub-1482806624309021`. The frontend includes the
 
 Configure Auto ads and any regional consent messages in the AdSense account. The privacy page describes the advertising integration. Browser verification uses a stub script, so local tests do not make real advertising requests.
 
+## Banner placements
+
+One 300×250 banner (placement `32642124`) appears below the homepage uploader and one below the ready transfer download/share controls at `/t/[token]`. Both use the supplied embed key. The embed runs in a sandboxed iframe served by `/ads/banner`, supports the provider's synchronous script, and sends no page referrer. Its ad delivery policy is confined to that document. These banners are independent of `ADSENSE_ENABLED`. Rebuild and restart the frontend to deploy changes.
+
+Registered units for `mafolder.com` (only the 300×250 banner is embedded):
+
+| Website | Ad unit | Placement ID |
+| --- | --- | --- |
+| mafolder.com | Social Bar | 32642120 |
+| mafolder.com | Popunder | 32642121 |
+| mafolder.com | Native Banner | 32642122 |
+| mafolder.com | Banner 468x60 | 32642123 |
+| mafolder.com | Banner 300x250 | 32642124 |
+| mafolder.com | Banner 160x600 | 32642125 |
+| mafolder.com | Banner 160x300 | 32642126 |
+| mafolder.com | Banner 320x50 | 32642127 |
+| mafolder.com | Banner 728x90 | 32642128 |
+
+Supplied 300×250 embed code:
+
+```html
+<script>
+  atOptions = {
+    'key' : '26ce58264be81e02f519f432080bd8fb',
+    'format' : 'iframe',
+    'height' : 250,
+    'width' : 300,
+    'params' : {}
+  };
+</script>
+<script data-cfasync="false" src="https://bauval.org/22/26ce58264be81e02f519f432080bd8fb"></script>
+```
+
 ## Product behavior
 
 - Guests: 2 GiB / 20 files / 1-day default expiration. Accounts: 10 GiB / 100 files / 7-day default expiration and 20 GiB storage quota. Maximum configurable retention in the UI is 30 days. `/api/v1/capabilities` supplies actual configured limits.

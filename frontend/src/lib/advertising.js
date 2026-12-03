@@ -1,4 +1,6 @@
 export const defaultPublisherId = "pub-1482806624309021";
+// Rotating ad delivery origins are allowed only inside the sandboxed banner document.
+export const bannerContentSecurityPolicy = "default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src data: https:; connect-src https:; frame-src https:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 export const googleAdOrigins = [
   "https://*.googlesyndication.com",
   "https://*.doubleclick.net",
