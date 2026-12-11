@@ -27,6 +27,7 @@ import {
   Pause, Play, RotateCcw, X, LoaderCircle, ArrowUpRight,
 } from "lucide-react";
 import { api, bytes } from "@/lib/api";
+import { relativePath, droppedFolderFiles, folderHandleFiles } from "@/lib/folders";
 import { fingerprint } from "@/lib/fingerprint";
 import { en } from "@/lib/strings";
 const schema = z.object({
@@ -39,7 +40,7 @@ const schema = z.object({
   download_limit: z.string(),
   notify: z.boolean(),
 });
-export default function Upload({ pairing = null, embedded = false, onComplete, beforeCreate, onBusyChange, submitLabel }) {
+export default function Upload({ pairing = null, embedded = false, onComplete, beforeCreate, onBusyChange, submitLabel, folderMode = false }) {
   const ReadyHeading = embedded ? "h2" : "h1";
   const [files, setFiles] = useState([]),
     [error, setError] = useState(""),
@@ -50,6 +51,8 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
     [success, setSuccess] = useState(null);
   const [showDetails, setShowDetails] = useState(false);
   const input = useRef();
+  const zipInput = useRef();
+  const [readingFolder, setReadingFolder] = useState(false);
   const sessionRef = useRef();
   const activeUppy = useRef();
   const progressArea = useRef();
@@ -108,11 +111,60 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
+  useEffect(() => {
+    function paste(event) {
+      if (busy || session || success || readingFolder || !caps.data) return;
+      const target = event.target;
+      if (target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')) return;
+      const clipboard = event.clipboardData;
+      if (!clipboard || !clipboard.files?.length && !Array.from(clipboard.items || []).some(item => item.kind === "file")) return;
+      event.preventDefault();
+      if (folderMode) readFolder(() => droppedFolderFiles(clipboard, caps.data.max_files), true);
+      else {
+        const pasted = Array.from(clipboard.files);
+        if (pasted.length) select(pasted);
+        else setError("Your browser cannot paste this item. Use Browse files, or share a folder from the Share folder page.");
+      }
+    }
+    document.addEventListener("paste", paste);
+    return () => document.removeEventListener("paste", paste);
+  }, [busy, session, success, readingFolder, caps.data, files, folderMode]);
+  async function readFolder(read, fromClipboard = false, consume = select) {
+    if (busy || session || success || readingFolder || !caps.data) return;
+    setError("");
+    setReadingFolder(true);
+    try {
+      const selected = await read();
+      if (fromClipboard && !selected.length) {
+        setError("Your browser cannot paste this folder. Drag it here, use Browse folder, or upload a ZIP instead.");
+        return;
+      }
+      await consume(selected);
+    } catch (error) {
+      if (error.name !== "AbortError") setError(error.message || "Could not read this folder. Try Browse folder or upload a ZIP.");
+    } finally {
+      setReadingFolder(false);
+    }
+  }
+  function browse() {
+    if (!folderMode || typeof window.showDirectoryPicker !== "function") {
+      input.current.click();
+      return;
+    }
+    // Call synchronously from the click so transient user activation is retained.
+    readFolder(async () => {
+      const handle = await window.showDirectoryPicker({ mode: "read" });
+      return folderHandleFiles(handle, caps.data.max_files);
+    });
+  }
   async function select(list) {
     setError("");
     const newFiles = Array.from(list);
-    if (session) return;
-    const combined = [...files, ...newFiles];
+    if (!newFiles.length) { setError("This folder has no files. Empty folders cannot be shared."); return; }
+    if (newFiles.some(file => file.size === 0)) { setError("Empty files cannot be uploaded. Remove them or upload your folder as a ZIP."); return; }
+    if (!caps.data) { setError("Wait for the upload limits to load, then try again."); return; }
+    if (busy || session || success) return;
+    const combined = folderMode ? [...new Map([...files, ...newFiles].map(file => [relativePath(file) || file.name, file])).values()] : [...files, ...newFiles];
     if (combined.length > (caps.data?.max_files || 20)) {
       setError("Too many files.");
       return;
@@ -145,7 +197,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
       restrictions: {
         maxNumberOfFiles: current.data.files.length,
       },
-      onBeforeFileAdded: (file) => (file.meta.serverId ? file : false),
+      onBeforeFileAdded: (file) => (file.meta.serverId ? { ...file, id: file.meta.serverId } : false),
     });
     uploader.use(AwsS3, {
       limit: 6,
@@ -215,6 +267,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
         data: f,
         meta: {
           serverId: server.id,
+          relativePath: relativePath(f) || undefined,
         },
       });
       if (f.size >= caps.data.multipart_threshold) {
@@ -242,6 +295,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
   }
   async function create(values) {
     setError("");
+    if (readingFolder) { setError("Wait for the folder to finish loading before creating your transfer."); return; }
     if (!files.length) {
       setError("Choose at least one file.");
       return;
@@ -264,6 +318,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
             : null,
           files: files.map((f) => ({
             name: f.name,
+            ...(relativePath(f) ? { relative_path: relativePath(f) } : {}),
             size: f.size,
           })),
         },
@@ -271,6 +326,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
       const metadata = {
         ...current,
         identities,
+        folder_upload: files.some(file => !!relativePath(file)),
       };
       localStorage.setItem("parcel-upload", JSON.stringify(metadata));
       const guests = JSON.parse(localStorage.getItem("parcel-guests") || "[]");
@@ -398,10 +454,10 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
             <span>✦</span> A LITTLE SPACE FOR BIG IDEAS
           </div>
           <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
-            {pairing ? "Send files to your PC" : en.tagline}
+            {folderMode ? "Share Folders Online for Free" : pairing ? "Send files to your PC" : en.tagline}
           </h1>
           <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-            {pairing ? "Choose files from your phone. They will appear on your connected PC after upload." : "Upload multiple files, share a private link, and control access with passwords and expiration dates."}
+            {folderMode ? "Upload an entire folder, keep its structure in a ZIP download, and share one private link. Add a password and expiration date for more control." : pairing ? "Choose files from your phone. They will appear on your connected PC after upload." : "Upload multiple files, share a private link, and control access with passwords and expiration dates."}
           </p>
         </div>
         {caps.data && (
@@ -411,8 +467,9 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
           </span>
         )}
       </div>}
-      {!embedded && !pairing && !session && !busy && <Link href="/phone-to-pc" className="mb-4 flex items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 p-3 text-violet-900 hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/50 dark:text-violet-200 dark:hover:bg-violet-950"><Smartphone size={23} className="shrink-0" /><span><strong className="block text-sm">Phone to PC</strong><span className="text-sm">Show a QR code on your PC, scan it with your phone, and upload files.</span></span></Link>}
+      {!embedded && !pairing && !folderMode && !session && !busy && <Link href="/phone-to-pc" className="mb-4 flex items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 p-3 text-violet-900 hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/50 dark:text-violet-200 dark:hover:bg-violet-950"><Smartphone size={23} className="shrink-0" /><span><strong className="block text-sm">Phone to PC</strong><span className="text-sm">Show a QR code on your PC, scan it with your phone, and upload files.</span></span></Link>}
       {embedded && <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold">Upload your files</h2>{caps.data && <p className="text-xs text-slate-500 dark:text-slate-400">Up to {bytes(caps.data.max_bytes)} per transfer · {bytes(caps.data.max_file_bytes)} per file</p>}</div>}
+      {!embedded && !session && !busy && <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">{folderMode ? <Link href="/" className="font-medium text-violet-600 hover:underline dark:text-violet-400">Sharing individual files? Use Share File</Link> : <Link href="/share-folder" className="font-medium text-violet-600 hover:underline dark:text-violet-400">Need to share a whole folder?</Link>}</p>}
       {error && (
         <div
           role="alert"
@@ -440,8 +497,14 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
             type="file"
             multiple
             disabled={!caps.data || busy}
+            {...(saved.folder_upload ? { webkitdirectory: "", directory: "" } : {})}
             aria-label="Reselect original files"
             onChange={(e) => resume(e.target.files)}
+            onClick={event => {
+              if (!saved.folder_upload || typeof window.showDirectoryPicker !== "function") return;
+              event.preventDefault();
+              readFolder(async () => folderHandleFiles(await window.showDirectoryPicker({ mode: "read" }), caps.data.max_files), false, resume);
+            }}
             className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-2 focus:outline-offset-1 focus:outline-violet-500 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           />
           <Link
@@ -475,23 +538,25 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
-                    select(e.dataTransfer.files);
+                    if (!folderMode) { select(e.dataTransfer.files); return; }
+                    readFolder(() => droppedFolderFiles(e.dataTransfer, caps.data.max_files));
                   }}
                 >
                   <div className="mb-3 flex size-12 -rotate-6 items-center justify-center rounded-xl bg-white shadow-sm dark:bg-slate-900 text-violet-600 dark:text-violet-400">
                     <UploadCloud size={30} />
                   </div>
                   <h3 className="text-sm font-semibold">
-                    Drop your files here
+                    {folderMode ? "Drop your folder here" : "Drop your files here"}
                   </h3>
-                  <p>Big ideas, little details. There’s room for both.</p>
+                  <p>{folderMode ? "Subfolders stay together in the ZIP download." : "Big ideas, little details. There is room for both."}</p>
+                  <p className="text-xs">{folderMode ? "Copy a folder and press Ctrl+V (Cmd+V on Mac) here, where your browser supports it. You can also drag a folder here." : "Copy files or a screenshot, then press Ctrl+V (Cmd+V on Mac) here to add them."}</p>
                   <button
                     type="button"
                     className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
-                    disabled={!caps.data}
-                    onClick={() => input.current.click()}
+                    disabled={!caps.data || readingFolder}
+                    onClick={browse}
                   >
-                    <Plus size={16} /> Browse files
+                    <Plus size={16} /><span>{folderMode ? "Browse folder" : "Browse files"}</span>
                   </button>
                   <input
                     hidden
@@ -499,11 +564,18 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
                     type="file"
                     multiple
                     onChange={(e) => select(e.target.files)}
-                    aria-label="Choose files"
+                    {...(folderMode ? { webkitdirectory: "", directory: "" } : {})}
+                    aria-label={folderMode ? "Choose folder" : "Choose files"}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-2 focus:outline-offset-1 focus:outline-violet-500 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
                 </div>
               )}
+              {folderMode && !session && <div className="mt-3 space-y-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {readingFolder && <p role="status">Reading your folder...</p>}
+                <p>{caps.data ? `Up to ${caps.data.max_files} files, ${bytes(caps.data.max_bytes)} total, and ${bytes(caps.data.max_file_bytes)} per file.` : "Loading folder upload limits..."} Empty folders are not included; empty files require a ZIP. No folder picker on your device? Upload a ZIP instead.</p>
+                <button type="button" disabled={!caps.data || readingFolder} onClick={() => zipInput.current.click()} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-violet-600 hover:bg-violet-50 dark:text-violet-400 dark:hover:bg-violet-950/50"><FolderOpen size={15} aria-hidden="true" /><span>Upload a ZIP instead</span></button>
+                <input ref={zipInput} type="file" accept=".zip,application/zip" hidden aria-label="Choose ZIP folder" onChange={event => select(event.target.files)} />
+              </div>}
               {!session &&
                 files.map((f, i) => (
                   <div
@@ -514,7 +586,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
                       <FileText size={18} />
                     </span>
                     <div className="min-w-0 flex-1 [&_strong]:block [&_strong]:text-sm [&_strong]:wrap-anywhere [&_small]:text-xs [&_small]:text-slate-500 dark:[&_small]:text-slate-400">
-                      <strong>{f.name}</strong>
+                      <strong>{relativePath(f) || f.name}</strong>
                       <small>{bytes(f.size)}</small>
                     </div>
                     <button
@@ -703,7 +775,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
         </div>
         <ol className="grid gap-3 sm:grid-cols-3">
           {[
-            ["Choose your files", "Tap Browse files or drag files into the upload area."],
+            [folderMode ? "Choose your folder" : "Choose your files", folderMode ? "Select a folder or drop it into the upload area. Review the files and current limits." : "Tap Browse files or drag files into the upload area."],
             ["Create your transfer", "Set an expiry and optional password, then watch the upload progress. Keep this tab open until it finishes."],
             [pairing ? "Receive on your PC" : "Share your link", pairing ? "Your connected PC opens the file list automatically. Choose a file to download." : "Copy the link, share its QR code, or send it through your preferred app. Send any password separately."],
           ].map(([title, description], index) => <li key={title} className="flex items-start gap-2">

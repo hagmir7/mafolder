@@ -45,7 +45,7 @@ class TransferController extends Controller
             foreach ($d['files'] as $item) {
                 $name = basename(str_replace('\\', '/', $item['name']));
                 $name = preg_replace('/[\x00-\x1f\x7f]/u', '_', $name);
-                $f = $t->files()->create(['name' => $name ?: 'file', 'object_key' => 'staging/'.Str::uuid(), 'declared_size' => $item['size']]);
+                $f = $t->files()->create(['name' => $name ?: 'file', 'relative_path' => $item['relative_path'] ?? null, 'object_key' => 'staging/'.Str::uuid(), 'declared_size' => $item['size']]);
                 $f->upload()->create(['expires_at' => $t->upload_deadline]);
             }
             DB::table('storage_reservations')->insert(['transfer_id' => $t->id, 'user_id' => $r->user()?->id, 'bytes' => $size, 'state' => 'reserved', 'created_at' => now(), 'updated_at' => now()]);

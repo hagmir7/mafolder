@@ -72,7 +72,7 @@ class BuildArchive implements ShouldQueue
                         fclose($out);
                     }
                 }
-                if (! is_file($local) || filesize($local) !== (int) $f->verified_size || ! $zip->addFile($local, $names->unique($f->name))) {
+                if (! is_file($local) || filesize($local) !== (int) $f->verified_size || ! $zip->addFile($local, $names->unique($f->name, $f->relative_path))) {
                     throw new \RuntimeException('Cannot add a file to the ZIP.');
                 }
             }

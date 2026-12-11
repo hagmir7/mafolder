@@ -4,7 +4,7 @@ export async function fingerprint(file) {
     file.slice(0, 65536),
     file.slice(Math.max(0, file.size - 65536)),
     String(file.size),
-    file.name,
+    file.webkitRelativePath || file.relativePath || file.name,
     String(file.lastModified),
   ]);
   return Array.from(

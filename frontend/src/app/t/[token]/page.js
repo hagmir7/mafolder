@@ -250,7 +250,7 @@ export default function Page({ params }) {
               <FileText size={22} />
             </span>
             <span className="min-w-0 flex-1 [&_strong]:block [&_strong]:text-sm [&_strong]:wrap-anywhere [&_small]:text-xs [&_small]:text-slate-500 dark:[&_small]:text-slate-400">
-              <strong>{f.name}</strong>
+              <strong>{f.relative_path || f.name}</strong>
               <small>
                 {bytes(f.size)} · {f.mime || "File"}
               </small>

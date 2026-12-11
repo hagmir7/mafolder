@@ -54,7 +54,7 @@ export default function UploadProgress({ uppy }) {
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2 text-sm">
-                <strong className="truncate font-medium">{file.name}</strong>
+                <strong className="truncate font-medium">{file.meta.relativePath || file.name}</strong>
                 <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
                   {percentage}%
                 </span>

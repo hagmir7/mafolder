@@ -42,6 +42,7 @@ export default function Shell({ children }) {
   }
   const links = [
     ["/", Plus, "New transfer"],
+    ["/share-folder", FolderOpen, "Share folder"],
     ["/phone-to-pc", Smartphone, "Phone to PC"],
     ["/send-by-email", Mail, "Send by email"],
     ["/dashboard", LayoutDashboard, "Overview"],
