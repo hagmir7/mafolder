@@ -196,7 +196,7 @@ Configure Auto ads and any regional consent messages in the AdSense account. The
 
 ## Banner placements
 
-One 300×250 banner (placement `32642124`) appears below the homepage uploader and one below the ready transfer download/share controls at `/t/[token]`. Both use the supplied embed key. The embed runs in a sandboxed iframe served by `/ads/banner`, supports the provider's synchronous script, and sends no page referrer. Its ad delivery policy is confined to that document. These banners are independent of `ADSENSE_ENABLED`. Rebuild and restart the frontend to deploy changes.
+One 300×250 banner (placement `32642124`) appears below the homepage uploader and one below the ready transfer download/share controls at `/t/[token]`. Both use the supplied embed key. The embed runs in a sandboxed iframe served by `/ads/banner`, supports the provider's synchronous script, and passes only the site origin as the referrer; transfer paths, queries, and fragments are excluded. The fixed banner HTML is prerendered and cacheable, while the provider still delivers ads in the browser. Its ad delivery policy is confined to that document. These banners are independent of `ADSENSE_ENABLED`. Rebuild and restart the frontend to deploy changes.
 
 Registered units for `mafolder.com` (only the 300×250 banner is embedded):
 

@@ -1,6 +1,9 @@
 // Security headers for this document are configured in next.config.mjs.
 // A separate document supports the provider's document.write embed and keeps it
 // out of React's DOM and the application's origin/storage.
+export const dynamic = "force-static";
+export const revalidate = 3600;
+
 export function GET() {
   return new Response(`<!doctype html>
 <html lang="en">
@@ -21,7 +24,8 @@ export function GET() {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "X-Robots-Tag": "noindex, nofollow, nosnippet, noimageindex",
-      "Referrer-Policy": "no-referrer",
+      "Cache-Control": "public, max-age=300, s-maxage=3600",
+      "Referrer-Policy": "strict-origin",
     },
   });
 }

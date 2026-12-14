@@ -48,6 +48,7 @@ export default {
         source: "/ads/banner",
         headers: [
           { key: "Content-Security-Policy", value: bannerContentSecurityPolicy },
+          { key: "Referrer-Policy", value: "strict-origin" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Robots-Tag", value: "noindex, nofollow, nosnippet, noimageindex" },
         ],

@@ -8,7 +8,7 @@ export default function AdBanner() {
         width="300"
         height="250"
         className="max-w-full border-0"
-        referrerPolicy="no-referrer"
+        referrerPolicy="strict-origin"
         sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
       />
     </aside>
