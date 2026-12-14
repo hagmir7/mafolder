@@ -12,6 +12,9 @@ class TransferPolicy
         if ($user?->suspended) {
             return false;
         }
+        if ($key = request()->attributes->get('api_key')) {
+            return $transfer->api_key_id === $key->id && $transfer->user_id === $user?->id;
+        }
         if ($transfer->user_id) {
             return $user && ($user->id === $transfer->user_id || $user->is_admin);
         }

@@ -44,6 +44,8 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by('email-transfer:minute:'.$request->user()->id),
             Limit::perHour(30)->by('email-transfer:hour:'.$request->user()->id),
         ]);
+        RateLimiter::for('api-key-create', fn ($request) => Limit::perHour(10)->by('api-key-create:'.$request->user()->id));
+        RateLimiter::for('developer-api', fn ($request) => Limit::perMinute(120)->by('developer-api:'.$request->attributes->get('api_key')->id));
         ResetPassword::createUrlUsing(fn ($user, $token) => config('sharing.frontend').'/reset-password?token='.$token.'&email='.rawurlencode($user->email));
     }
 }

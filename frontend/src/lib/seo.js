@@ -3,12 +3,13 @@ import { isIP } from "node:net";
 export const siteName = "MaFolder";
 export const siteDescription =
   "Upload multiple files, share a private link, and control downloads with passwords and expiration dates. Send files without creating an account.";
-export const publicPaths = ["/", "/share-folder", "/phone-to-pc", "/send-by-email", "/files", "/dashboard", "/settings", "/how-it-works", "/security", "/about", "/contact", "/terms", "/privacy"];
+export const publicPaths = ["/", "/developers", "/share-folder", "/phone-to-pc", "/send-by-email", "/files", "/dashboard", "/settings", "/how-it-works", "/security", "/about", "/contact", "/terms", "/privacy"];
 export const privatePaths = [
   "/t",
   "/phone-upload",
   "/manage",
   "/admin",
+  "/api-keys",
   "/login",
   "/register",
   "/forgot-password",

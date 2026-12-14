@@ -17,6 +17,7 @@ import {
   Link2,
   Smartphone,
   Mail,
+  Code2,
 } from "lucide-react";
 import { api, bytes } from "@/lib/api";
 import PageTransition from "@/components/PageTransition";
@@ -49,6 +50,7 @@ export default function Shell({ children }) {
     ["/files", FolderOpen, "My files"],
     ["/manage", Link2, "Guest transfers"],
     ["/settings", Settings, "Settings"],
+    ["/developers", Code2, "Developer API"],
   ];
   return (
     <div className="min-h-screen md:flex [&_button]:min-h-9 [&_button]:min-w-9 [&_button>svg]:shrink-0">
@@ -169,7 +171,7 @@ export default function Shell({ children }) {
         <header className="sticky top-0 z-30 flex min-h-12 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-sm md:px-4 dark:border-slate-800 dark:bg-slate-900/95">
           <span className="min-w-0 truncate text-xs [&>span]:mx-2 [&>span]:text-slate-300 dark:[&>span]:text-slate-600 text-slate-500 dark:text-slate-400">
             Workspace <span>/</span>{" "}
-            {links.find((x) => x[0] === path)?.[2] || ({ "/login": "Log in", "/register": "Create account", "/forgot-password": "Password recovery", "/reset-password": "Reset password", "/admin": "Administration", "/about": "About us", "/contact": "Contact us", "/terms": "Terms of Service", "/privacy": "Privacy Policy", "/security": "Security", "/how-it-works": "How it works" })[path] || "Transfer"}
+            {links.find((x) => x[0] === path)?.[2] || ({ "/api-keys": "API keys", "/login": "Log in", "/register": "Create account", "/forgot-password": "Password recovery", "/reset-password": "Reset password", "/admin": "Administration", "/about": "About us", "/contact": "Contact us", "/terms": "Terms of Service", "/privacy": "Privacy Policy", "/security": "Security", "/how-it-works": "How it works" })[path] || "Transfer"}
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
             <Link href="/#create-transfer" onClick={(event) => { if (path === "/" && !document.getElementById("create-transfer")) { event.preventDefault(); location.reload(); } }} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-violet-700 sm:px-3 sm:text-sm"><Plus size={17} aria-hidden="true" /><span>Create Transfer</span></Link>
@@ -200,6 +202,7 @@ export default function Shell({ children }) {
           <span>© {new Date().getFullYear()} MaFolder</span>
           <span>Thoughtfully simple file sharing.</span>
           <nav aria-label="Resources" className="flex flex-wrap items-center gap-x-4 gap-y-3 [&_a]:hover:underline">
+            <Link href="/developers">Developers</Link>
             <Link href="/about">About us</Link>
             <Link href="/contact">Contact us</Link>
             <Link href="/how-it-works">How it works</Link>

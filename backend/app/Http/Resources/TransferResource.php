@@ -9,7 +9,7 @@ class TransferResource extends JsonResource
     public function toArray($request): array
     {
         return [
-            'id' => $this->id, 'token' => $this->token, 'title' => $this->title, 'message' => $this->message,
+            'id' => $this->id, 'token' => $this->token, 'share_url' => rtrim(config('sharing.frontend'), '/').'/t/'.$this->token, 'title' => $this->title, 'message' => $this->message,
             'state' => $this->expires_at->isPast() && ! in_array($this->state, ['deleted', 'revoked']) ? 'expired' : $this->state,
             'expires_at' => $this->expires_at, 'created_at' => $this->created_at,
             'protected' => (bool) $this->password, 'download_limit' => $this->download_limit,

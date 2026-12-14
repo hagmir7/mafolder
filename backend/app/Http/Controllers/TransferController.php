@@ -6,8 +6,10 @@ use App\Http\Requests\CreateTransferRequest;
 use App\Http\Resources\TransferResource;
 use App\Jobs\DeleteTransfer;
 use App\Jobs\ProcessTransfer;
+use App\Models\ApiKey;
 use App\Models\Transfer;
 use App\Models\TransferFile;
+use App\Models\User;
 use App\Services\QuotaService;
 use App\Services\UploadService;
 use Illuminate\Http\Request;
@@ -32,11 +34,36 @@ class TransferController extends Controller
     {
         $d = $r->validated();
         $d['title'] = Transfer::resolveTitle($d['title'] ?? null, array_values($d['files'])[0]['name']);
+        $key = $r->attributes->get('api_key');
+        $idempotency = $key ? $r->header('Idempotency-Key') : null;
+        abort_if($idempotency !== null && ! preg_match('/^[a-zA-Z0-9_.-]{1,100}$/D', $idempotency), 422, 'Idempotency-Key must contain 1-100 letters, numbers, dots, hyphens, or underscores.');
+        $normalize = function (array $value) use (&$normalize): array {
+            if (! array_is_list($value)) {
+                ksort($value);
+            }
+
+            return array_map(fn ($item) => is_array($item) ? $normalize($item) : $item, $value);
+        };
+        $requestHash = hash_hmac('sha256', json_encode($normalize($d), JSON_THROW_ON_ERROR), (string) config('app.key'));
+        $replayed = false;
         $management = bin2hex(random_bytes(32));
-        $t = DB::transaction(function () use ($r, $d, $quota, $management) {
+        $t = DB::transaction(function () use ($r, $d, $quota, $management, $key, $idempotency, $requestHash, &$replayed) {
             $size = array_sum(array_column($d['files'], 'size'));
+            if ($key) {
+                User::whereKey($r->user()->id)->lockForUpdate()->firstOrFail();
+                $key = ApiKey::whereKey($key->id)->lockForUpdate()->firstOrFail();
+                abort_if($key->revoked_at, 401, 'API key has been revoked.');
+                if ($idempotency !== null && ($existing = Transfer::where('api_key_id', $key->id)->where('api_idempotency_key', $idempotency)->first())) {
+                    abort_unless(hash_equals($existing->api_request_hash, $requestHash), 409, 'Idempotency-Key was already used with a different transfer.');
+                    $replayed = true;
+
+                    return $existing;
+                }
+                abort_if($size > $key->limit_bytes - $key->used_bytes, 403, 'This API key has exhausted its 10 GB lifetime upload allowance.');
+                $key->increment('used_bytes', $size);
+            }
             $quota->reserve($r->user(), $size);
-            $t = Transfer::create(['user_id' => $r->user()?->id, 'token' => rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='),
+            $t = Transfer::create(['user_id' => $r->user()?->id, 'api_key_id' => $key?->id, 'api_idempotency_key' => $idempotency, 'api_request_hash' => $key ? $requestHash : null, 'token' => rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='),
                 'management_hash' => $r->user() ? null : hash('sha256', $management), 'title' => $d['title'],
                 'message' => $d['message'] ?? null, 'password' => empty($d['password']) ? null : Hash::make($d['password']),
                 'expires_at' => now()->addDays($d['days'] ?? ($r->user() ? 7 : 1)),
@@ -53,13 +80,16 @@ class TransferController extends Controller
             return $t;
         }, 3);
 
-        return response()->json(['data' => new TransferResource($t->load('files')), 'management_token' => $r->user() ? null : $management], 201);
+        return response()->json(['data' => new TransferResource($t->load('files')), 'management_token' => $r->user() ? null : $management], $replayed ? 200 : 201);
     }
 
     public function index(Request $r)
     {
         $r->validate(['q' => 'nullable|string|max:150', 'state' => 'nullable|in:uploading,processing,ready,expired,revoked,failed,deleted']);
         $q = Transfer::where('user_id', $r->user()->id)->with('files')->latest();
+        if ($key = $r->attributes->get('api_key')) {
+            $q->where('api_key_id', $key->id);
+        }
         if ($r->filled('q')) {
             $q->where('title', 'like', '%'.$r->q.'%');
         }

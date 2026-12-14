@@ -11,7 +11,7 @@ class Transfer extends Model
 
     protected $guarded = [];
 
-    protected $hidden = ['management_hash', 'password'];
+    protected $hidden = ['management_hash', 'password', 'api_request_hash', 'api_idempotency_key'];
 
     public static function resolveTitle(?string $title, string $filename): string
     {

@@ -70,6 +70,7 @@ export default function SettingsForm() {
       <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
         Your profile, password, and download notifications.
       </p>
+      <Link href="/api-keys" className="my-3 inline-flex min-h-9 items-center text-sm font-medium text-violet-600 hover:underline dark:text-violet-400">Manage API keys and usage</Link>
       <form
         className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 max-w-xl"
         onSubmit={save}

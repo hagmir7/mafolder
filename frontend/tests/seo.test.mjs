@@ -77,6 +77,7 @@ test("sitemap contains only public pages and is empty when indexing is disabled"
   };
   assert.deepEqual(createSitemap(production), [
     { url: "https://parcel.example.com/" },
+    { url: "https://parcel.example.com/developers" },
     { url: "https://parcel.example.com/share-folder" },
     { url: "https://parcel.example.com/phone-to-pc" },
     { url: "https://parcel.example.com/send-by-email" },

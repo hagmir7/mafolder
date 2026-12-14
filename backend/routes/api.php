@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminController as Admin;
+use App\Http\Controllers\ApiKeyController;
 use App\Http\Controllers\AuthController as Auth;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DeviceSessionController;
@@ -8,6 +9,7 @@ use App\Http\Controllers\LocalStorageController;
 use App\Http\Controllers\PublicTransferController as PublicTransfer;
 use App\Http\Controllers\TransferController as Transfers;
 use App\Http\Controllers\TransferEmailController;
+use App\Http\Middleware\AuthenticateApiKey;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Support\Facades\Route;
 
@@ -29,6 +31,11 @@ Route::prefix('v1')->middleware(['web', SecurityHeaders::class])->group(function
     Route::post('auth/forgot-password', [Auth::class, 'forgot'])->middleware('throttle:reset');
     Route::post('auth/reset-password', [Auth::class, 'reset'])->middleware('throttle:reset');
     Route::get('auth/me', [Auth::class, 'me']);
+    Route::prefix('api-keys')->middleware(['auth:sanctum', 'verified'])->group(function () {
+        Route::get('/', [ApiKeyController::class, 'index']);
+        Route::post('/', [ApiKeyController::class, 'store'])->middleware('throttle:api-key-create');
+        Route::delete('/{apiKey}', [ApiKeyController::class, 'destroy']);
+    });
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('auth/logout', [Auth::class, 'logout']);
         Route::patch('auth/profile', [Auth::class, 'profile']);
@@ -64,4 +71,17 @@ Route::prefix('v1')->middleware(['web', SecurityHeaders::class])->group(function
         Route::post('reports/{report}/resolve', [Admin::class, 'resolve']);
         Route::get('audit', [Admin::class, 'auditLog']);
     });
+});
+
+Route::prefix('developer/v1')->middleware([AuthenticateApiKey::class, SecurityHeaders::class, 'throttle:developer-api'])->group(function () {
+    Route::get('usage', [ApiKeyController::class, 'usage']);
+    Route::get('capabilities', [Transfers::class, 'capabilities']);
+    Route::get('transfers', [Transfers::class, 'index']);
+    Route::post('transfers', [Transfers::class, 'store'])->middleware('throttle:create');
+    Route::get('transfers/{transfer}', [Transfers::class, 'show']);
+    Route::patch('transfers/{transfer}', [Transfers::class, 'update']);
+    Route::delete('transfers/{transfer}', [Transfers::class, 'destroy']);
+    Route::get('transfers/{transfer}/activity', [Transfers::class, 'activity']);
+    Route::post('transfers/{transfer}/finalize', [Transfers::class, 'finalize']);
+    Route::post('transfers/{transfer}/files/{file}/{action}', [Transfers::class, 'upload'])->whereIn('action', ['init', 'sign', 'parts', 'complete', 'abort'])->middleware('throttle:sign');
 });
