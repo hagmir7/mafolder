@@ -73,11 +73,25 @@ test("developer documentation, examples, and OpenAPI are available without JavaS
     const quickstart = await page.locator("#quickstart pre code").first().textContent();
     expect(quickstart).toContain(String.fromCharCode(92, 10));
     expect(quickstart).toContain(String.raw`\"files\"`);
-    const spec = await (await page.request.get("/developer-openapi.json")).json();
+    const templateCells = page.locator("#endpoints tbody tr td:nth-child(2)");
+    expect(await templateCells.count()).toBeGreaterThan(0);
+    for (const cell of await templateCells.all()) {
+      const text = await cell.textContent();
+      expect(text).toMatch(/^https?:\/\/[^/]+\/api\/developer\/v1\//);
+      await expect(cell.locator("a")).toHaveCount(0);
+    }
+    const specResponse = await page.request.get("/developer-openapi.json");
+    expect(specResponse.headers()["x-robots-tag"]).toContain("noindex");
+    const spec = await specResponse.json();
     expect(spec.openapi).toBe("3.1.0");
     expect(spec.components.securitySchemes.bearerApiKey.scheme).toBe("bearer");
     expect(spec.paths["/transfers"].post.parameters[0].name).toBe("Idempotency-Key");
-    const example = await (await page.request.get("/examples/upload.mjs")).text();
+    const exampleResponse = await page.request.get("/examples/upload.mjs");
+    expect(exampleResponse.headers()["x-robots-tag"]).toContain("noindex");
+    const example = await exampleResponse.text();
+    for (const path of ["/transfers", "/usage", "/transfers/%7Bid%7D/files/%7Bfile%7D/complete"]) {
+      expect((await page.request.get(path)).status()).toBe(404);
+    }
     expect(example).toContain("MAFOLDER_API_KEY");
     expect(example).toContain("duplex: \"half\"");
     await page.screenshot({ path: "../.cache/developer-preview/docs-mobile.png", fullPage: true });

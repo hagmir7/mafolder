@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { publicPaths } from "../src/lib/seo.js";
 
 const siteUrl = process.env.E2E_SITE_URL || "http://localhost:3000";
 const indexable = process.env.E2E_SEO_INDEXING_ENABLED === "true";
@@ -60,15 +61,18 @@ test("sitemap allowlists public pages and robots respects the launch switch", as
     [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1]),
   ).toEqual(
     indexable
-      ? [`${siteUrl}/`, `${siteUrl}/how-it-works`, `${siteUrl}/security`]
+      ? publicPaths.map(path => new URL(path, siteUrl).href)
       : [],
   );
   const robots = await request.get("/robots.txt");
   expect(robots.ok()).toBeTruthy();
   const text = await robots.text();
+  expect(text).toMatch(/^Disallow: \/transfers$/m);
+  expect(text).toMatch(/^Disallow: \/usage$/m);
+  expect(text).not.toMatch(/^Disallow: \/t(?:\/|$)/m);
   if (indexable) {
     expect(text).toContain(`Sitemap: ${siteUrl}/sitemap.xml`);
-    expect(text).not.toContain("Disallow: /t");
+    expect(text).not.toMatch(/^Disallow: \/t(?:\/|$)/m);
   } else {
     expect(text).toContain("Allow: /");
     expect(text).not.toMatch(/^Disallow: \/$/m);

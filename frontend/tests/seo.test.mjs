@@ -175,11 +175,15 @@ test("robots allows crawlers to read noindex and omits the sitemap when indexing
   };
   const robots = createRobots(production);
   assert.equal(robots.rules.allow, "/");
+  for (const path of ["/transfers", "/transfers/{id}/files/{file}/complete", "/usage"])
+    assert.ok(robots.rules.disallow.some(prefix => path.startsWith(prefix)), path);
+  for (const path of ["/t/public-token", "/developers", "/share-folder", "/files"])
+    assert.ok(!robots.rules.disallow.some(prefix => path.startsWith(prefix)), path);
   for (const path of privatePaths)
     assert.ok(!robots.rules.disallow.includes(path));
   assert.equal(robots.sitemap, "https://parcel.example.com/sitemap.xml");
   assert.deepEqual(createRobots({ ...production, indexingEnabled: false }), {
-    rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/sanctum/"] },
+    rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/sanctum/", "/transfers", "/usage"] },
   });
   assert.equal(privateMetadata("Private transfer").robots.index, false);
   assert.equal(

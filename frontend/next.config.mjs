@@ -53,6 +53,10 @@ export default {
           { key: "X-Robots-Tag", value: "noindex, nofollow, nosnippet, noimageindex" },
         ],
       },
+      ...["/developer-openapi.json", "/examples/upload.mjs"].map((path) => ({
+        source: path,
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      })),
       ...privatePaths.map((path) => ({
         source: `${path}/:path*`,
         headers: [

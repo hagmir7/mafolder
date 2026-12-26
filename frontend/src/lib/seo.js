@@ -117,11 +117,11 @@ export function createSitemap(config = site) {
 export function createRobots(config = site) {
   if (!config.indexingEnabled)
     return {
-      rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/sanctum/"] },
+      rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/sanctum/", "/transfers", "/usage"] },
     };
   // Private HTML must remain crawlable so crawlers can see its noindex header/meta.
   return {
-    rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/sanctum/"] },
+    rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/sanctum/", "/transfers", "/usage"] },
     sitemap: new URL("/sitemap.xml", config.url).href,
   };
 }
