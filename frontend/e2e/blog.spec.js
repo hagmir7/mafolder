@@ -41,7 +41,7 @@ test("published blog and full article render without JavaScript, including safe 
     await expect(page.getByRole("heading", { name: "Share with care", exact: true })).toBeVisible();
     await expect(page.getByRole("main")).toContainText("Send any password separately");
     await expect(page.getByRole("main").locator("img")).toHaveCount(0);
-    await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", article.meta_description);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", article.excerpt);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `http://localhost:3000/blog/${article.slug}`);
     await expect(page.locator('meta[property="og:type"]')).toHaveAttribute("content", "article");
     const structured = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
@@ -87,15 +87,26 @@ for (const width of [390, 1440]) {
       if (request.method() === "DELETE") { records = records.filter(post => post.id !== 2); return route.fulfill({ status: 204 }); }
       const body = request.postDataJSON();
       writes.push({ ...body });
-      const result = { ...body, id: 2, published_at: body.is_published || records.some(post => post.id === 2 && post.published_at) ? article.published_at : null, updated_at: article.updated_at };
+      const result = { ...body, id: 2, slug: "a-new-sharing-guide", published_at: body.is_published || records.some(post => post.id === 2 && post.published_at) ? article.published_at : null, updated_at: article.updated_at };
       records = [...records.filter(post => post.id !== 2), result];
       return route.fulfill({ status: request.method() === "POST" ? 201 : 200, json: { data: result } });
     });
     await page.goto("/admin/blog");
     await page.getByLabel("Title", { exact: true }).fill("A new sharing guide");
-    await expect(page.getByLabel("URL slug", { exact: true })).toHaveValue("a-new-sharing-guide");
+    await expect(page.getByLabel("URL slug", { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("SEO title (optional)", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Generated automatically from your title when you save.")).toBeVisible();
     await page.getByLabel("Excerpt", { exact: true }).fill(article.excerpt);
-    await page.getByLabel("Article content", { exact: true }).fill(article.content);
+    const content = page.getByRole("textbox", { name: "Article content", exact: true });
+    await expect(content).toBeEditable();
+    await content.evaluate((element, html) => {
+      element.focus();
+      const clipboard = new DataTransfer();
+      clipboard.setData("text/html", html);
+      element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }));
+    }, `<h2>Prepare your project</h2><p><strong>Keep your original files</strong> and review the contents before creating a transfer. ${article.excerpt}</p><ul><li>Check the filenames</li><li>Set an expiry date</li></ul>`);
+    await expect(content.locator("strong")).toContainText("Keep your original files");
+    if (width === 390) await page.screenshot({ path: test.info().outputPath("rich-editor-mobile.png"), fullPage: true });
     await page.getByRole("button", { name: "Preview content", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Prepare your project", exact: true })).toBeVisible();
     await expect(page.getByRole("main").locator("img")).toHaveCount(0);
@@ -103,11 +114,15 @@ for (const width of [390, 1440]) {
     await page.getByRole("button", { name: "Save draft", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toBeVisible();
     expect(writes[0].is_published).toBe(false);
+    expect(writes[0].content_format).toBe("tiptap");
+    expect(JSON.parse(writes[0].content).type).toBe("doc");
+    expect(writes[0]).not.toHaveProperty("slug");
+    expect(writes[0]).not.toHaveProperty("meta_title");
     await page.getByLabel("Publish publicly", { exact: true }).check();
     await page.getByRole("button", { name: "Publish article", exact: true }).click();
     await expect(page.getByRole("link", { name: "Open published article", exact: true })).toHaveAttribute("href", "/blog/a-new-sharing-guide");
     expect(writes[1].is_published).toBe(true);
-    await expect(page.getByLabel("URL slug", { exact: true })).toHaveAttribute("readonly", "");
+    await expect(page.getByRole("main")).toContainText("/blog/a-new-sharing-guide");
     await page.getByLabel("Publish publicly", { exact: true }).uncheck();
     await page.getByRole("button", { name: "Save draft", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toBeVisible();
@@ -118,3 +133,55 @@ for (const width of [390, 1440]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+
+
+test("rich article formatting and title/excerpt metadata render in the initial HTML", async ({ browser, baseURL }) => {
+  records[0] = { ...article, content_format: "tiptap", content: JSON.stringify({ type: "doc", content: [
+    { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "A rich-text article" }] },
+    { type: "paragraph", content: [{ type: "text", text: "Formatted article text", marks: [{ type: "bold" }, { type: "italic" }] }, { type: "text", text: " Read the sharing guide", marks: [{ type: "link", attrs: { href: "/how-it-works" } }] }] },
+    { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "A useful checklist item" }] }] }] },
+  ] }) };
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    await page.goto(new URL(`/blog/${article.slug}`, baseURL).href);
+    await expect(page).toHaveTitle(`${article.title} | MaFolder`);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", article.excerpt);
+    await expect(page.getByRole("main").locator("strong")).toHaveText("Formatted article text");
+    await expect(page.getByRole("link", { name: "Read the sharing guide", exact: true })).toHaveAttribute("href", "/how-it-works");
+    await expect(page.getByRole("listitem").filter({ hasText: "A useful checklist item" })).toBeVisible();
+  } finally { await context.close(); }
+});
+
+test("rich editor formatting, links and history work without submitting the article", async ({ page }) => {
+  await session(page, { id: 1, name: "Admin", is_admin: true });
+  let writes = 0;
+  await page.route("**/api/v1/admin/blog**", route => {
+    if (route.request().method() !== "GET") writes++;
+    return route.fulfill({ json: { data: [], total: 0, last_page: 1 } });
+  });
+  await page.goto("/admin/blog");
+  const content = page.getByRole("textbox", { name: "Article content", exact: true });
+  await content.fill("A useful paragraph to format with the article editing toolbar.");
+  await content.press("Control+A");
+  await page.getByRole("button", { name: "Bold", exact: true }).click();
+  await expect(content.locator("strong")).toContainText("A useful paragraph");
+  await page.getByLabel("Text style", { exact: true }).selectOption("h2");
+  await expect(content.locator("h2")).toHaveCount(1);
+  await page.getByLabel("Text style", { exact: true }).selectOption("p");
+  await page.getByRole("button", { name: "Bullet list", exact: true }).click();
+  await expect(content.locator("ul li").first()).toContainText("A useful paragraph");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(content.locator("ul")).toHaveCount(0);
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(content.locator("ul li").first()).toContainText("A useful paragraph");
+  await content.press("Control+A");
+  await page.getByRole("button", { name: "Insert or edit link", exact: true }).click();
+  await page.getByLabel("Link address", { exact: true }).fill("javascript:alert(1)");
+  await page.getByRole("button", { name: "Apply link", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Enter an https://" })).toBeVisible();
+  await page.getByLabel("Link address", { exact: true }).fill("https://mafolder.com/how-it-works");
+  await page.getByRole("button", { name: "Apply link", exact: true }).click();
+  await expect(content.locator("a")).toHaveAttribute("href", "https://mafolder.com/how-it-works");
+  expect(writes).toBe(0);
+});

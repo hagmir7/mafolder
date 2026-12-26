@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BlogPost;
+use App\Services\BlogDocument;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class BlogController extends Controller
@@ -22,13 +23,14 @@ class BlogController extends Controller
     {
         $data = [
             'id' => $post->id, 'title' => $post->title, 'slug' => $post->slug,
-            'excerpt' => $post->excerpt, 'meta_title' => $post->meta_title,
-            'meta_description' => $post->meta_description,
+            'excerpt' => $post->excerpt, 'meta_title' => $post->title,
+            'meta_description' => $post->excerpt,
             'published_at' => $post->published_at ? Carbon::parse($post->published_at)->toIso8601String() : null,
             'updated_at' => Carbon::parse($post->updated_at)->toIso8601String(),
         ];
         if ($includeContent) {
             $data['content'] = $post->content;
+            $data['content_format'] = $post->content_format;
         }
         if ($admin) {
             $data['is_published'] = (bool) $post->is_published;
@@ -74,25 +76,23 @@ class BlogController extends Controller
     {
         $data = $request->validate([
             'title' => 'required|string|min:3|max:160',
-            'slug' => ['required', 'string', 'max:120', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', 'not_in:sitemap', Rule::unique('blog_posts', 'slug')->ignore($post?->id)],
             'excerpt' => 'nullable|string|max:320',
             'content' => 'nullable|string|max:100000',
-            'meta_title' => 'nullable|string|max:70',
-            'meta_description' => 'nullable|string|max:180',
+            'content_format' => 'sometimes|required|in:plain,tiptap',
             'is_published' => 'required|boolean',
         ]);
-        if ($post?->published_at && $post->slug !== $data['slug']) {
-            throw ValidationException::withMessages(['slug' => 'The URL cannot change after an article has been published.']);
-        }
         if ($data['is_published']) {
-            $request->validate(['excerpt' => 'required|string|min:80|max:320', 'content' => 'required|string|min:100|max:100000']);
+            $request->validate(['excerpt' => 'required|string|min:80|max:320']);
         }
         $data['excerpt'] = $data['excerpt'] ?? '';
         $data['content'] = $data['content'] ?? '';
-        $data['meta_title'] = $data['meta_title'] ?? null;
-        $data['meta_description'] = $data['meta_description'] ?? null;
+        $data['content_format'] = $data['content_format'] ?? $post?->content_format ?? 'plain';
+        $document = app(BlogDocument::class)->normalize($data['content'], $data['content_format']);
+        if ($data['is_published'] && mb_strlen(trim(preg_replace('/\s+/u', ' ', $document['text']))) < 100) {
+            throw ValidationException::withMessages(['content' => 'Write at least 100 characters of article text before publishing.']);
+        }
+        $data['content'] = $document['content'];
         $data['published_at'] = $post?->published_at ?? ($data['is_published'] ? now() : null);
-        $data['updated_at'] = now();
 
         return $data;
     }
@@ -109,7 +109,8 @@ class BlogController extends Controller
     {
         $data = $this->validated($request);
         $post = DB::transaction(function () use ($request, $data) {
-            $id = DB::table('blog_posts')->insertGetId($data + ['author_id' => $request->user()->id, 'created_at' => now()]);
+            $created = BlogPost::create($data + ['author_id' => $request->user()->id]);
+            $id = $created->id;
             $this->audit($request, $data['is_published'] ? 'blog.published' : 'blog.draft_created', $id);
 
             return DB::table('blog_posts')->where('id', $id)->first();
@@ -121,11 +122,12 @@ class BlogController extends Controller
     public function update(Request $request, int $post): JsonResponse
     {
         $updated = DB::transaction(function () use ($request, $post) {
-            $current = DB::table('blog_posts')->where('id', $post)->lockForUpdate()->first();
+            $current = BlogPost::query()->whereKey($post)->lockForUpdate()->first();
             abort_unless($current, 404);
             $data = $this->validated($request, $current);
-            DB::table('blog_posts')->where('id', $post)->update($data);
-            $action = ! $data['is_published'] && $current->is_published ? 'blog.unpublished' : ($data['is_published'] && ! $current->is_published ? 'blog.published' : 'blog.updated');
+            $wasPublished = $current->is_published;
+            $current->fill($data)->save();
+            $action = ! $data['is_published'] && $wasPublished ? 'blog.unpublished' : ($data['is_published'] && ! $wasPublished ? 'blog.published' : 'blog.updated');
             $this->audit($request, $action, $post);
 
             return DB::table('blog_posts')->where('id', $post)->first();
