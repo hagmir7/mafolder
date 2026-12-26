@@ -43,13 +43,30 @@ const schema = z.object({
 export default function Upload({ pairing = null, embedded = false, onComplete, beforeCreate, onBusyChange, submitLabel, folderMode = false }) {
   const ReadyHeading = embedded ? "h2" : "h1";
   const [files, setFiles] = useState([]),
-    [error, setError] = useState(""),
+    [error, setErrorMessage] = useState(""),
     [busy, setBusy] = useState(false),
     [session, setSession] = useState(null),
     [saved, setSaved] = useState(null),
     [uppy, setUppy] = useState(null),
     [success, setSuccess] = useState(null);
   const [showDetails, setShowDetails] = useState(false);
+  const [selectionVersion, setSelectionVersion] = useState(0);
+  const [errorRequest, setErrorRequest] = useState(0);
+  const selectionArea = useRef(null);
+  const filesPanel = useRef(null);
+  const errorArea = useRef(null);
+  function setError(message) {
+    setErrorMessage(message);
+    if (message) setErrorRequest(request => request + 1);
+  }
+  useEffect(() => {
+    if (!selectionVersion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const animations = [
+      filesPanel.current?.animate?.([{ transform: "translateY(4px)", opacity: 0.7 }, { transform: "translateY(0)", opacity: 1 }], { duration: 280, easing: "ease-out" }),
+      selectionArea.current?.animate?.([{ transform: "scale(0.97)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: 360, easing: "ease-out" }),
+    ];
+    return () => animations.forEach(animation => animation?.cancel());
+  }, [selectionVersion]);
   const input = useRef();
   const zipInput = useRef();
   const [readingFolder, setReadingFolder] = useState(false);
@@ -77,6 +94,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
     setValue,
   } = useForm({
     resolver: zodResolver(schema),
+    shouldFocusError: false,
     defaultValues: {
       title: "",
       message: "",
@@ -86,6 +104,16 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
       notify: true,
     },
   });
+  const invalidField = Object.entries(errors)[0];
+  const errorMessage = error || (caps.error ? "Cannot connect to the API. Check that the backend is running." : invalidField ? `Check your ${invalidField[0].replaceAll("_", " ")}: ${invalidField[1].message || "Please review this value."}` : "");
+  useEffect(() => {
+    if (!errorMessage) return;
+    const frame = requestAnimationFrame(() => {
+      errorArea.current?.focus({ preventScroll: true });
+      errorArea.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [errorMessage, errorRequest]);
   useEffect(() => {
     try {
       setSaved(JSON.parse(localStorage.getItem("parcel-upload") || "null"));
@@ -182,6 +210,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
       return;
     }
     setFiles(combined);
+    setSelectionVersion(version => version + 1);
   }
   async function buildUploader(current, selected) {
     sessionRef.current = current;
@@ -470,22 +499,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
       {!embedded && !pairing && !folderMode && !session && !busy && <Link href="/phone-to-pc" className="mb-4 flex items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 p-3 text-violet-900 hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/50 dark:text-violet-200 dark:hover:bg-violet-950"><Smartphone size={23} className="shrink-0" /><span><strong className="block text-sm">Phone to PC</strong><span className="text-sm">Show a QR code on your PC, scan it with your phone, and upload files.</span></span></Link>}
       {embedded && <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold">Upload your files</h2>{caps.data && <p className="text-xs text-slate-500 dark:text-slate-400">Up to {bytes(caps.data.max_bytes)} per transfer · {bytes(caps.data.max_file_bytes)} per file</p>}</div>}
       {!embedded && !session && !busy && <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">{folderMode ? <Link href="/" className="font-medium text-violet-600 hover:underline dark:text-violet-400">Sharing individual files? Use Share File</Link> : <Link href="/share-folder" className="font-medium text-violet-600 hover:underline dark:text-violet-400">Need to share a whole folder?</Link>}</p>}
-      {error && (
-        <div
-          role="alert"
-          className="my-3 rounded-lg p-3 text-sm leading-relaxed wrap-anywhere bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
-        >
-          {error}
-        </div>
-      )}
-      {caps.error && (
-        <div
-          role="alert"
-          className="my-3 rounded-lg p-3 text-sm leading-relaxed wrap-anywhere bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
-        >
-          Cannot connect to the API. Check that the backend is running.
-        </div>
-      )}
+      {errorMessage && <div ref={errorArea} tabIndex={-1} role="alert" className="my-3 scroll-mt-20 rounded-lg bg-rose-50 p-3 text-sm leading-relaxed wrap-anywhere text-rose-800 focus:outline-2 focus:outline-rose-500 dark:bg-rose-950/50 dark:text-rose-200">{errorMessage}</div>}
       {saved && !session && (
         <div className="my-3 rounded-lg p-3 text-sm leading-relaxed wrap-anywhere bg-violet-50 dark:bg-violet-950/50">
           <strong>An unfinished upload is saved.</strong>
@@ -515,11 +529,11 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
           </Link>
         </div>
       )}
-      <form id="create-transfer" className="scroll-mt-20" onSubmit={handleSubmit(create)}>
+      <form id="create-transfer" className="scroll-mt-20" onSubmit={handleSubmit(create, () => { setErrorMessage(""); setErrorRequest(request => request + 1); setShowDetails(true); })}>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]">
           <section ref={progressArea} aria-label="Transfer upload" className="min-w-0 scroll-mt-20">
             {busy && <p role="status" className="mb-3 flex items-start gap-2 rounded-lg bg-violet-50 p-3 text-sm text-violet-800 dark:bg-violet-950/50 dark:text-violet-200"><LoaderCircle aria-hidden="true" className="mt-0.5 size-5 shrink-0 motion-safe:animate-spin" />{session ? "Uploading your files. Keep this tab open until your link is ready." : "Preparing your transfer. Your upload progress will appear here."}</p>}
-            <div className={`rounded-xl p-4 border bg-white dark:bg-slate-900 ${busy || session ? "min-h-[55svh] border-violet-200 shadow-sm lg:min-h-0 dark:border-violet-900" : "border-slate-200 dark:border-slate-800"}`}>
+            <div ref={filesPanel} className={`rounded-xl p-4 border bg-white dark:bg-slate-900 ${busy || session ? "min-h-[55svh] border-violet-200 shadow-sm lg:min-h-0 dark:border-violet-900" : "border-slate-200 dark:border-slate-800"}`}>
               <div className="mb-3 flex items-center justify-between gap-2 [&>h2]:mb-0 [&>h2]:text-sm">
                 <h2 className="mb-2 text-base font-semibold tracking-tight">
                   <span className="mr-2 inline-flex rounded-lg p-1.5 align-middle bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400">
@@ -576,6 +590,7 @@ export default function Upload({ pairing = null, embedded = false, onComplete, b
                 <button type="button" disabled={!caps.data || readingFolder} onClick={() => zipInput.current.click()} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-violet-600 hover:bg-violet-50 dark:text-violet-400 dark:hover:bg-violet-950/50"><FolderOpen size={15} aria-hidden="true" /><span>Upload a ZIP instead</span></button>
                 <input ref={zipInput} type="file" accept=".zip,application/zip" hidden aria-label="Choose ZIP folder" onChange={event => select(event.target.files)} />
               </div>}
+              {!session && files.length > 0 && <div ref={selectionArea} role="status" aria-live="polite" aria-atomic="true" className="mt-3 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"><CheckCircle2 size={17} aria-hidden="true" className="shrink-0" /><span>{files.length} {files.length === 1 ? "file selected" : "files selected"}. Ready to upload.</span></div>}
               {!session &&
                 files.map((f, i) => (
                   <div

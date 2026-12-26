@@ -1,5 +1,5 @@
 import { privatePaths, site } from "./src/lib/seo.js";
-import { bannerContentSecurityPolicy, googleAdOrigins, publisherConfig } from "./src/lib/advertising.js";
+import { googleAdOrigins, publisherConfig } from "./src/lib/advertising.js";
 
 const adSources = publisherConfig() ? googleAdOrigins.join(" ") : "";
 
@@ -42,15 +42,6 @@ export default {
             key: "Content-Security-Policy",
             value: `default-src 'self'; script-src 'self' 'unsafe-inline' ${adSources}; style-src 'self' 'unsafe-inline' ${adSources}; img-src 'self' blob: data: ${api} ${storage} ${adSources}; connect-src 'self' ${api} ${storage} ${adSources}; media-src 'self' blob: ${api} ${storage}; frame-src 'self' ${adSources}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`,
           },
-        ],
-      },
-      {
-        source: "/ads/banner",
-        headers: [
-          { key: "Content-Security-Policy", value: bannerContentSecurityPolicy },
-          { key: "Referrer-Policy", value: "strict-origin" },
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "X-Robots-Tag", value: "noindex, nofollow, nosnippet, noimageindex" },
         ],
       },
       ...["/developer-openapi.json", "/examples/upload.mjs"].map((path) => ({

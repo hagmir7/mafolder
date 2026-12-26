@@ -39,17 +39,17 @@ for (const route of ["dashboard", "settings"]) {
     });
   }
 
-  test(`${route} landing remains readable without JavaScript and includes canonical metadata`, async ({ browser, baseURL }) => {
+  test(`${route} landing remains readable without JavaScript and stays noindex`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     try {
       const page = await context.newPage();
-      await page.goto(new URL(`/${route}`, baseURL).href);
+      const response = await page.goto(new URL(`/${route}`, baseURL).href);
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-      const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
-      expect(new URL(canonical).pathname).toBe(`/${route}`);
-      await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", canonical);
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+      expect(response.headers()["x-robots-tag"]).toContain("noindex");
+      await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
       const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
-      expect(data["@graph"].find((item) => item["@type"] === "WebPage").url).toBe(canonical);
+      expect(new URL(data["@graph"].find((item) => item["@type"] === "WebPage").url).pathname).toBe(`/${route}`);
       await expect(page.getByText("private@example.test", { exact: true })).toHaveCount(0);
     } finally { await context.close(); }
   });

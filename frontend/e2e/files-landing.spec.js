@@ -50,14 +50,14 @@ test("files landing content and metadata are available without JavaScript", asyn
   const context = await browser.newContext({ javaScriptEnabled: false });
   try {
     const page = await context.newPage();
-    await page.goto(new URL("/files", test.info().project.use.baseURL).href);
+    const response = await page.goto(new URL("/files", test.info().project.use.baseURL).href);
     await expect(page).toHaveTitle("Online File Sharing & Transfer Management | MaFolder");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Share files online.");
     await expect(page.getByRole("heading", { name: "From upload to download in three steps" })).toBeVisible();
-    const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
-    expect(new URL(canonical).pathname).toBe("/files");
-    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", canonical);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    expect(response.headers()["x-robots-tag"]).toContain("noindex");
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
     const structured = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
-    expect(structured["@graph"].find((entry) => entry["@type"] === "WebPage").url).toBe(canonical);
+    expect(new URL(structured["@graph"].find((entry) => entry["@type"] === "WebPage").url).pathname).toBe("/files");
   } finally { await context.close(); }
 });

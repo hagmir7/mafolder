@@ -2,11 +2,11 @@ import Link from "next/link";
 import { UploadCloud, LogIn, FolderOpen, Link2, Clock, Smartphone, ArrowRight } from "lucide-react";
 import WorkspaceAccess from "@/components/WorkspaceAccess";
 import StructuredData from "@/components/StructuredData";
-import { publicMetadata, site } from "@/lib/seo";
+import { privateMetadata, site } from "@/lib/seo";
 
 const title = "Online File Sharing & Transfer Management";
 const description = "Share files online and manage your transfers with MaFolder. Create private download links, add passwords and expiry dates, and find your files in one workspace.";
-export const metadata = publicMetadata({ title, description, path: "/files" });
+export const metadata = { ...privateMetadata(title), description };
 
 export default function Page() {
   const url = `${site.url}/files`;

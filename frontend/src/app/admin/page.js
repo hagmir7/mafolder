@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { ShieldCheck, Users, Files, HardDrive, Flag, Mail, History, Search, RefreshCw, CheckCheck, ShieldBan, Trash2, UserCheck, UserRoundX, ChevronLeft, ChevronRight, Inbox, ArrowUpRight, CircleAlert } from "lucide-react";
+import { ShieldCheck, Users, Files, HardDrive, Flag, Mail, History, Search, RefreshCw, CheckCheck, ShieldBan, Trash2, UserCheck, UserRoundX, ChevronLeft, ChevronRight, Inbox, ArrowUpRight, CircleAlert, BookOpen } from "lucide-react";
 import ActionButton from "@/components/ActionButton";
 import { api, bytes } from "@/lib/api";
 
@@ -61,7 +61,7 @@ export default function Page() {
   return <div className="space-y-4">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div><p className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-violet-600 dark:text-violet-400"><ShieldCheck size={16} aria-hidden="true" />Administration</p><h1 className="text-2xl font-bold tracking-tight md:text-3xl">Admin dashboard</h1><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">A clear view of users, transfers, and your moderation queue.</p></div>
-      <ActionButton icon={RefreshCw} busy={summary.isFetching || rows.isFetching} onClick={refresh}>Refresh</ActionButton>
+      <div className="flex flex-wrap gap-2">{summary.data && !accessDenied && <Link href="/admin/blog" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"><BookOpen size={16} aria-hidden="true" />Manage blog</Link>}<ActionButton icon={RefreshCw} busy={summary.isFetching || rows.isFetching} onClick={refresh}>Refresh</ActionButton></div>
     </header>
     {summary.error && <p role="alert" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"><CircleAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" /><span>Statistics could not be refreshed. Showing the last loaded values. {summary.error.message} Use Refresh to try again.</span></p>}
     <section aria-label="Workspace statistics" className="grid grid-cols-2 gap-3 xl:grid-cols-4">

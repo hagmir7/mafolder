@@ -15,7 +15,7 @@ export default function PublicInfoPage({ title, eyebrow = "MAFOLDER", intro, chi
         {children}
       </div>
       <nav aria-label="Related information" className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-violet-700 dark:text-violet-300 [&_a]:hover:underline">
-        <Link href="/about">About us</Link><Link href="/contact">Contact us</Link><Link href="/privacy">Privacy Policy</Link><Link href="/terms">Terms of Service</Link>
+        <Link href="/about">About us</Link><Link href="/contact">Contact us</Link><Link href="/privacy">Privacy Policy</Link><Link href="/terms">Terms of Service</Link><Link href="/abuse">Abuse &amp; DMCA</Link>
       </nav>
     </article>
   );

@@ -18,6 +18,7 @@ import {
   Smartphone,
   Mail,
   Code2,
+  BookOpen,
 } from "lucide-react";
 import { api, bytes } from "@/lib/api";
 import PageTransition from "@/components/PageTransition";
@@ -46,11 +47,12 @@ export default function Shell({ children }) {
     ["/share-folder", FolderOpen, "Share folder"],
     ["/phone-to-pc", Smartphone, "Phone to PC"],
     ["/send-by-email", Mail, "Send by email"],
-    ["/dashboard", LayoutDashboard, "Overview"],
-    ["/files", FolderOpen, "My files"],
-    ["/manage", Link2, "Guest transfers"],
-    ["/settings", Settings, "Settings"],
+    ["/dashboard", LayoutDashboard, "Overview", true],
+    ["/files", FolderOpen, "My files", true],
+    ["/manage", Link2, "Guest transfers", true],
+    ["/settings", Settings, "Settings", true],
     ["/developers", Code2, "Developer API"],
+    ["/blog", BookOpen, "Blog"],
   ];
   return (
     <div className="min-h-screen md:flex [&_button]:min-h-9 [&_button]:min-w-9 [&_button>svg]:shrink-0">
@@ -72,7 +74,7 @@ export default function Shell({ children }) {
           YOUR WORKSPACE
         </div>
         <nav aria-label="Workspace" className="ml-auto flex min-w-0 gap-1 overflow-x-auto md:ml-0 md:block md:w-full">
-          {links.map(([href, Icon, label]) => (
+          {links.filter(([, , , requiresLogin]) => !requiresLogin || !!me.data?.user).map(([href, Icon, label]) => (
             <Link
               key={href}
               href={href}
@@ -171,7 +173,7 @@ export default function Shell({ children }) {
         <header className="sticky top-0 z-30 flex min-h-12 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-sm md:px-4 dark:border-slate-800 dark:bg-slate-900/95">
           <span className="min-w-0 truncate text-xs [&>span]:mx-2 [&>span]:text-slate-300 dark:[&>span]:text-slate-600 text-slate-500 dark:text-slate-400">
             Workspace <span>/</span>{" "}
-            {links.find((x) => x[0] === path)?.[2] || ({ "/api-keys": "API keys", "/login": "Log in", "/register": "Create account", "/forgot-password": "Password recovery", "/reset-password": "Reset password", "/admin": "Administration", "/about": "About us", "/contact": "Contact us", "/terms": "Terms of Service", "/privacy": "Privacy Policy", "/security": "Security", "/how-it-works": "How it works" })[path] || "Transfer"}
+            {links.find((x) => x[0] === path)?.[2] || ({ "/api-keys": "API keys", "/login": "Log in", "/register": "Create account", "/forgot-password": "Password recovery", "/reset-password": "Reset password", "/admin": "Administration", "/about": "About us", "/contact": "Contact us", "/abuse": "Abuse & DMCA", "/terms": "Terms of Service", "/privacy": "Privacy Policy", "/security": "Security", "/how-it-works": "How it works" })[path] || "Transfer"}
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
             <Link href="/#create-transfer" onClick={(event) => { if (path === "/" && !document.getElementById("create-transfer")) { event.preventDefault(); location.reload(); } }} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-violet-700 sm:px-3 sm:text-sm"><Plus size={17} aria-hidden="true" /><span>Create Transfer</span></Link>
@@ -203,11 +205,13 @@ export default function Shell({ children }) {
           <span>Thoughtfully simple file sharing.</span>
           <nav aria-label="Resources" className="flex flex-wrap items-center gap-x-4 gap-y-3 [&_a]:hover:underline">
             <Link href="/developers">Developers</Link>
+            <Link href="/blog">Blog</Link>
             <Link href="/about">About us</Link>
             <Link href="/contact">Contact us</Link>
             <Link href="/how-it-works">How it works</Link>
             <Link href="/security">Security</Link>
             <Link href="/privacy">Privacy Policy</Link>
+            <Link href="/abuse">Abuse &amp; DMCA</Link>
             <Link href="/terms">Terms of Service</Link>
           </nav>
         </footer>

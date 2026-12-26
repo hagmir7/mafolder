@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminController as Admin;
 use App\Http\Controllers\ApiKeyController;
 use App\Http\Controllers\AuthController as Auth;
+use App\Http\Controllers\BlogController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DeviceSessionController;
 use App\Http\Controllers\LocalStorageController;
@@ -16,6 +17,12 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1/storage')->middleware([SecurityHeaders::class, 'signed:relative'])->group(function () {
     Route::put('uploads/{file}/{part}', [LocalStorageController::class, 'upload'])->whereUuid('file')->whereNumber('part')->middleware('throttle:sign')->name('local.upload');
     Route::get('download', [LocalStorageController::class, 'download'])->name('local.download');
+});
+
+Route::prefix('v1/blog')->middleware(SecurityHeaders::class)->group(function () {
+    Route::get('/', [BlogController::class, 'index']);
+    Route::get('sitemap', [BlogController::class, 'sitemap']);
+    Route::get('{slug}', [BlogController::class, 'show'])->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*');
 });
 
 Route::prefix('v1')->middleware(['web', SecurityHeaders::class])->group(function () {
@@ -59,6 +66,10 @@ Route::prefix('v1')->middleware(['web', SecurityHeaders::class])->group(function
     Route::match(['get', 'post'], 'public/{token}/archive', [PublicTransfer::class, 'archive'])->middleware('throttle:download');
     Route::post('public/{token}/reports', [PublicTransfer::class, 'report'])->middleware('throttle:report');
     Route::prefix('admin')->middleware(['auth:sanctum', 'can:admin'])->group(function () {
+        Route::get('blog', [BlogController::class, 'adminIndex']);
+        Route::post('blog', [BlogController::class, 'store']);
+        Route::patch('blog/{post}', [BlogController::class, 'update'])->whereNumber('post');
+        Route::delete('blog/{post}', [BlogController::class, 'destroy'])->whereNumber('post');
         Route::get('summary', [Admin::class, 'summary']);
         Route::get('users', [Admin::class, 'users']);
         Route::patch('users/{user}', [Admin::class, 'suspend']);

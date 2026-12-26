@@ -1,5 +1,4 @@
 import Upload from "@/components/Upload";
-import AdBanner from "@/components/AdBanner";
 import StructuredData from "@/components/StructuredData";
 import {
   publicMetadata,
@@ -17,7 +16,6 @@ export default function Home() {
     <>
       <StructuredData data={websiteStructuredData()} />
       <Upload />
-      <AdBanner />
     </>
   );
 }

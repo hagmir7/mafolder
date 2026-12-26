@@ -184,7 +184,7 @@ SEO_INDEXING_ENABLED=true
 
 Replace the example hostname with your real public origin. Rebuild and restart the frontend after changes (`npm run build` then restart the Node server, or `docker compose build frontend` and `docker compose up -d frontend`). Keep the same values at build and runtime. The launch switch requires an HTTPS hostname; loopback, IP-only, `.local`, `.test`, and `.invalid` hosts remain non-indexable. Set the flag to false for private/staging environments.
 
-When enabled, `/sitemap.xml` contains only the three public pages and `/robots.txt` advertises that sitemap. Private transfer URLs, guest management, accounts, authentication and admin routes retain noindex/nofollow response headers and metadata, with no canonical bearer links or transfer-specific social previews. Private HTML remains crawlable so search engines can read noindex; robots.txt is not an authorization mechanism. Backend access rules still protect files.
+When enabled, `/sitemap.xml` contains public sharing and information pages, the blog index, and published blog articles and `/robots.txt` advertises that sitemap. Guests receive public navigation in the initial HTML; Overview, My files, Guest transfers, and Settings appear in the workspace menu only after authentication. `/dashboard`, `/files`, `/settings`, and `/manage` are excluded from the sitemap and retain noindex metadata and response headers. Private transfer URLs, guest management, accounts, authentication and admin routes retain noindex/nofollow response headers and metadata, with no canonical bearer links or transfer-specific social previews. Private HTML remains crawlable so search engines can read noindex; robots.txt is not an authorization mechanism. Backend access rules still protect files.
 
 After public launch, verify site ownership in Google Search Console and submit your real `/sitemap.xml`. Test SEO with `npm test` and `npx playwright test e2e/seo.spec.js`; set `E2E_SITE_URL` and `E2E_SEO_INDEXING_ENABLED=true` when testing an indexing-enabled build.
 
@@ -193,39 +193,6 @@ After public launch, verify site ownership in Google Search Console and submit y
 The configured publisher is `ca-pub-1482806624309021`. The frontend includes the asynchronous AdSense script in the document head, publishes the matching verification meta tag, and serves `/ads.txt`. `ADSENSE_PUBLISHER_ID` can override the public publisher identifier. Set `ADSENSE_ENABLED=false` to disable the integration; the development environment examples do this by default. Keep these values consistent at build and runtime, then rebuild after changes.
 
 Configure Auto ads and any regional consent messages in the AdSense account. The privacy page describes the advertising integration. Browser verification uses a stub script, so local tests do not make real advertising requests.
-
-## Banner placements
-
-One 300×250 banner (placement `32642124`) appears below the homepage uploader and one below the ready transfer download/share controls at `/t/[token]`. Both use the supplied embed key. The embed runs in a sandboxed iframe served by `/ads/banner`, supports the provider's synchronous script, and passes only the site origin as the referrer; transfer paths, queries, and fragments are excluded. The fixed banner HTML is prerendered and cacheable, while the provider still delivers ads in the browser. Its ad delivery policy is confined to that document. These banners are independent of `ADSENSE_ENABLED`. Rebuild and restart the frontend to deploy changes.
-
-Registered units for `mafolder.com` (only the 300×250 banner is embedded):
-
-| Website | Ad unit | Placement ID |
-| --- | --- | --- |
-| mafolder.com | Social Bar | 32642120 |
-| mafolder.com | Popunder | 32642121 |
-| mafolder.com | Native Banner | 32642122 |
-| mafolder.com | Banner 468x60 | 32642123 |
-| mafolder.com | Banner 300x250 | 32642124 |
-| mafolder.com | Banner 160x600 | 32642125 |
-| mafolder.com | Banner 160x300 | 32642126 |
-| mafolder.com | Banner 320x50 | 32642127 |
-| mafolder.com | Banner 728x90 | 32642128 |
-
-Supplied 300×250 embed code:
-
-```html
-<script>
-  atOptions = {
-    'key' : '26ce58264be81e02f519f432080bd8fb',
-    'format' : 'iframe',
-    'height' : 250,
-    'width' : 300,
-    'params' : {}
-  };
-</script>
-<script data-cfasync="false" src="https://bauval.org/22/26ce58264be81e02f519f432080bd8fb"></script>
-```
 
 ## Product behavior
 

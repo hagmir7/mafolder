@@ -12,8 +12,10 @@ import {
   X,
 } from "lucide-react";
 import { api, bytes } from "@/lib/api";
+import Link from "next/link";
+import ActionButton from "@/components/ActionButton";
+import TransferReportForm from "@/components/TransferReportForm";
 import TransferShare from "@/components/TransferShare";
-import AdBanner from "@/components/AdBanner";
 import TransferProcessing from "@/components/TransferProcessing";
 export default function Page({ params }) {
   const { token } = use(params);
@@ -23,7 +25,14 @@ export default function Page({ params }) {
     [busy, setBusy] = useState(""),
     [preview, setPreview] = useState(null),
     [report, setReport] = useState(false),
+    [reportedFile, setReportedFile] = useState(null),
+    [reportRequest, setReportRequest] = useState(0),
     [zipRequested, setZipRequested] = useState(false);
+  function openReport(file = null) {
+    setReportedFile(file);
+    setReport(true);
+    setReportRequest(request => request + 1);
+  }
   const keys = useRef({});
   const downloadZipWhenReady = useRef(false);
   useEffect(() => {
@@ -171,12 +180,13 @@ export default function Page({ params }) {
             <Lock size={16} aria-hidden="true" />Unlock transfer
           </button>
         </form>
+        <Link href="/abuse" className="mt-3 inline-flex min-h-9 items-center gap-1.5 text-sm text-violet-700 underline dark:text-violet-300"><Flag size={16} aria-hidden="true" />Report this transfer</Link>
       </section>
     );
   const state = transfer.error?.data?.state || transfer.data?.state;
   if (["processing", "uploading"].includes(state))
     return (
-      <TransferProcessing state={state} transfer={transfer.data?.data} delayed={transfer.data?.delayed} />
+      <><TransferProcessing state={state} transfer={transfer.data?.data} delayed={transfer.data?.delayed} /><Link href="/abuse" className="mt-3 inline-flex min-h-9 items-center gap-1.5 text-sm text-violet-700 underline dark:text-violet-300"><Flag size={16} aria-hidden="true" />Report this transfer</Link></>
     );
   if (transfer.error)
     return (
@@ -191,6 +201,7 @@ export default function Page({ params }) {
             : transfer.error.message}{" "}
           Contact the sender for a new link.
         </p>
+        <Link href="/abuse" className="inline-flex min-h-9 items-center gap-1.5 text-sm text-violet-700 underline dark:text-violet-300"><Flag size={16} aria-hidden="true" />Report this transfer</Link>
       </div>
     );
   if (!transfer.data) return <p role="status">Opening your transfer…</p>;
@@ -202,7 +213,7 @@ export default function Page({ params }) {
       <div className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-violet-600 dark:text-violet-400">
         A SPECIAL DELIVERY
       </div>
-      <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
+      <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight wrap-anywhere md:text-3xl">
         {t.title}
       </h1>
       <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
@@ -240,53 +251,30 @@ export default function Page({ params }) {
           {notice}
         </div>
       )}
-      <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 sm:p-4">
         {t.files.map((f) => (
-          <div
-            className="flex items-center gap-3 border-b border-slate-200 py-3 last:border-0 dark:border-slate-800"
-            key={f.id}
-          >
-            <span className="flex shrink-0 rounded-lg p-2 bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400">
-              <FileText size={22} />
-            </span>
-            <span className="min-w-0 flex-1 [&_strong]:block [&_strong]:text-sm [&_strong]:wrap-anywhere [&_small]:text-xs [&_small]:text-slate-500 dark:[&_small]:text-slate-400">
-              <strong>{f.relative_path || f.name}</strong>
-              <small>
-                {bytes(f.size)} · {f.mime || "File"}
-              </small>
-            </span>
-            {(f.preview ||
-              [
-                "application/pdf",
-                "audio/mpeg",
-                "audio/ogg",
-                "audio/wav",
-                "video/mp4",
-                "video/webm",
-              ].includes(f.mime)) && (
-              <button
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
-                aria-label={`Preview ${f.name}`}
-                onClick={() => showPreview(f)}
-              >
-                <Eye size={18} />
-              </button>
-            )}
-            <button
-              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-              disabled={!!busy || !!limited}
-              onClick={() => download(f.id)}
-            >
-              <Download size={16} />
-              <span>Download</span>
-            </button>
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 border-b border-slate-200 py-3 first:pt-0 last:border-0 dark:border-slate-800 sm:flex sm:items-center" key={f.id}>
+            <span className="flex shrink-0 rounded-lg bg-violet-50 p-2 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400"><FileText size={22} aria-hidden="true" /></span>
+            <div className="min-w-0 flex-1">
+              <strong className="block text-sm leading-relaxed wrap-anywhere">{f.relative_path || f.name}</strong>
+              <p className="mt-0.5 text-xs leading-relaxed wrap-anywhere text-slate-500 dark:text-slate-400">{bytes(f.size)} &middot; {f.mime || "File"}</p>
+            </div>
+            <div className="col-span-2 flex min-w-0 flex-wrap items-center justify-between gap-2 sm:shrink-0 sm:justify-end">
+              <button type="button" onClick={() => openReport(f)} aria-controls="transfer-report" aria-expanded={report && reportedFile?.id === f.id} aria-label={`Report this file: ${f.relative_path || f.name}`} className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-violet-500 dark:text-slate-400 dark:hover:bg-slate-800"><Flag size={14} aria-hidden="true" /><span>Report<span className="hidden sm:inline"> this file</span></span></button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {(f.preview || ["application/pdf", "audio/mpeg", "audio/ogg", "audio/wav", "video/mp4", "video/webm"].includes(f.mime)) && (
+                  <button type="button" className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800" aria-label={`Preview ${f.name}`} onClick={() => showPreview(f)}><Eye size={18} aria-hidden="true" /></button>
+                )}
+                <ActionButton icon={Download} variant="primary" disabled={!!busy || !!limited} busy={busy === f.id} onClick={() => download(f.id)}>Download</ActionButton>
+              </div>
+            </div>
           </div>
         ))}
         <div className="my-4 border-t border-slate-200 dark:border-slate-800" />
         <div className="my-3 flex flex-wrap items-center gap-2">
           {archive.data?.state === "ready" ? (
             <button
-              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
+              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               disabled={!!busy || !!limited}
               onClick={() => download("archive")}
             >
@@ -295,7 +283,7 @@ export default function Page({ params }) {
             </button>
           ) : (
             <button
-              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
+              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               disabled={
                 !!busy || !!limited || (["queued", "generating"].includes(archive.data?.state) && !archive.data?.delayed && !archive.error)
               }
@@ -307,10 +295,13 @@ export default function Page({ params }) {
           )}
           <button
             className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-            onClick={() => setReport(!report)}
+            type="button"
+            aria-controls="transfer-report"
+            aria-expanded={report && !reportedFile}
+            onClick={() => openReport()}
           >
             <Flag size={16} />
-            Report abuse
+            Report this transfer
           </button>
         </div>
         {["queued", "generating"].includes(archive.data?.state) && <p role="status" className="mb-3 text-sm text-slate-500 dark:text-slate-400">{archive.data?.delayed ? "ZIP preparation is taking longer than usual. You can retry preparation or download files individually. If this continues, contact support." : zipRequested ? "Your ZIP is being prepared. Keep this page open; the download will start when it is ready." : "Your ZIP is being prepared. Download ZIP will appear here when it is ready."}</p>}
@@ -330,7 +321,6 @@ export default function Page({ params }) {
         )}
       </div>
       <TransferShare token={token} />
-      <AdBanner />
       {preview && (
         <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 mt-3">
           <button
@@ -346,53 +336,7 @@ export default function Page({ params }) {
           />
         </div>
       )}
-      {report && (
-        <form
-          className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 mt-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const d = new FormData(e.currentTarget);
-            try {
-              await api(`public/${token}/reports`, {
-                method: "POST",
-                body: {
-                  reason: d.get("reason"),
-                  email: d.get("email") || null,
-                },
-              });
-              setReport(false);
-              setNotice("Your report has been received for review.");
-            } catch (e) {
-              setError(e.message);
-            }
-          }}
-        >
-          <h2 className="mb-2 text-base font-semibold tracking-tight">
-            Report this transfer
-          </h2>
-          <label className="mb-3 block [&>span]:mb-1.5 [&>span]:block [&>span]:text-sm [&>span]:font-medium [&>small]:mt-1 [&>small]:block [&>small]:text-xs [&>small]:text-slate-500 dark:[&>small]:text-slate-400">
-            <span>Reason</span>
-            <textarea
-              name="reason"
-              required
-              minLength={10}
-              maxLength={3000}
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-2 focus:outline-offset-1 focus:outline-violet-500 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 min-h-16 resize-y"
-            />
-          </label>
-          <label className="mb-3 block [&>span]:mb-1.5 [&>span]:block [&>span]:text-sm [&>span]:font-medium [&>small]:mt-1 [&>small]:block [&>small]:text-xs [&>small]:text-slate-500 dark:[&>small]:text-slate-400">
-            <span>Contact email (optional)</span>
-            <input
-              type="email"
-              name="email"
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 placeholder:text-slate-400 focus:border-violet-500 focus:outline-2 focus:outline-offset-1 focus:outline-violet-500 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            />
-          </label>
-          <button className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600">
-            <Flag size={16} aria-hidden="true" />Submit report
-          </button>
-        </form>
-      )}
+      {report && <TransferReportForm key={`${token}:${reportedFile?.id || "all"}`} token={token} file={reportedFile} focusRequest={reportRequest} onClose={() => setReport(false)} onSent={message => { setReport(false); setNotice(message); }} />}
       <div className="mt-3 flex items-start gap-2 text-xs leading-relaxed [&>svg]:shrink-0 [&>svg]:text-violet-500 [&_strong]:mb-0.5 [&_strong]:block [&_strong]:text-sm [&_strong]:text-slate-700 dark:[&_strong]:text-slate-200 text-slate-500 dark:text-slate-400">
         <FileText size={20} />
         <div>

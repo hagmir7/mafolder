@@ -3,11 +3,14 @@ import { isIP } from "node:net";
 export const siteName = "MaFolder";
 export const siteDescription =
   "Upload multiple files, share a private link, and control downloads with passwords and expiration dates. Send files without creating an account.";
-export const publicPaths = ["/", "/developers", "/share-folder", "/phone-to-pc", "/send-by-email", "/files", "/dashboard", "/settings", "/how-it-works", "/security", "/about", "/contact", "/terms", "/privacy"];
+export const publicPaths = ["/", "/developers", "/share-folder", "/phone-to-pc", "/send-by-email", "/how-it-works", "/security", "/blog", "/about", "/contact", "/abuse", "/terms", "/privacy"];
 export const privatePaths = [
   "/t",
   "/phone-upload",
   "/manage",
+  "/dashboard",
+  "/files",
+  "/settings",
   "/admin",
   "/api-keys",
   "/login",
@@ -59,7 +62,7 @@ export const privateRobots = {
 };
 
 export function publicMetadata({ title, description, path }) {
-  if (!publicPaths.includes(path))
+  if (!publicPaths.includes(path) && !/^\/blog\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path))
     throw new Error("Only allowlisted public pages may be indexable.");
   const url = new URL(path, site.url).href;
   const socialTitle =
