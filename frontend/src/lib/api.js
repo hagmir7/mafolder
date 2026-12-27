@@ -10,6 +10,7 @@ export class ApiError extends Error {
 export async function api(path, options = {}) {
   const { management, ...rest } = options;
   const method = rest.method || "GET";
+  const multipart = typeof FormData !== "undefined" && rest.body instanceof FormData;
   const mutating = !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase());
   // Establish one session before concurrent metadata requests can issue competing cookies.
   if (!csrf)
@@ -40,7 +41,7 @@ export async function api(path, options = {}) {
     credentials: "include",
     headers: {
       Accept: "application/json",
-      ...(rest.body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(rest.body !== undefined && !multipart ? { "Content-Type": "application/json" } : {}),
       ...(mutating ? { "X-Requested-With": "XMLHttpRequest" } : {}),
       ...(mutating && xsrf
         ? {
@@ -54,7 +55,7 @@ export async function api(path, options = {}) {
         : {}),
       ...rest.headers,
     },
-    body: rest.body === undefined ? undefined : JSON.stringify(rest.body),
+    body: rest.body === undefined ? undefined : multipart ? rest.body : JSON.stringify(rest.body),
   });
   const data =
     response.status === 204

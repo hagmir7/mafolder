@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminController as Admin;
 use App\Http\Controllers\ApiKeyController;
 use App\Http\Controllers\AuthController as Auth;
+use App\Http\Controllers\BlogAssetController;
 use App\Http\Controllers\BlogController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DeviceSessionController;
@@ -22,6 +23,7 @@ Route::prefix('v1/storage')->middleware([SecurityHeaders::class, 'signed:relativ
 Route::prefix('v1/blog')->middleware(SecurityHeaders::class)->group(function () {
     Route::get('/', [BlogController::class, 'index']);
     Route::get('sitemap', [BlogController::class, 'sitemap']);
+    Route::get('assets/{asset}', [BlogAssetController::class, 'show'])->whereUuid('asset')->name('blog.assets.show');
     Route::get('{slug}', [BlogController::class, 'show'])->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*');
 });
 
@@ -66,6 +68,8 @@ Route::prefix('v1')->middleware(['web', SecurityHeaders::class])->group(function
     Route::match(['get', 'post'], 'public/{token}/archive', [PublicTransfer::class, 'archive'])->middleware('throttle:download');
     Route::post('public/{token}/reports', [PublicTransfer::class, 'report'])->middleware('throttle:report');
     Route::prefix('admin')->middleware(['auth:sanctum', 'can:admin'])->group(function () {
+        Route::post('blog/assets', [BlogAssetController::class, 'store'])->middleware('throttle:60,1');
+        Route::get('blog/assets/{asset}', [BlogAssetController::class, 'preview'])->whereUuid('asset')->name('admin.blog.assets.preview');
         Route::get('blog', [BlogController::class, 'adminIndex']);
         Route::post('blog', [BlogController::class, 'store']);
         Route::patch('blog/{post}', [BlogController::class, 'update'])->whereNumber('post');

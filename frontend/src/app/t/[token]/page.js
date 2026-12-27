@@ -17,6 +17,7 @@ import ActionButton from "@/components/ActionButton";
 import TransferReportForm from "@/components/TransferReportForm";
 import TransferShare from "@/components/TransferShare";
 import TransferProcessing from "@/components/TransferProcessing";
+import TransferUnavailable from "@/components/TransferUnavailable";
 export default function Page({ params }) {
   const { token } = use(params);
   const [password, setPassword] = useState(""),
@@ -188,22 +189,7 @@ export default function Page({ params }) {
     return (
       <><TransferProcessing state={state} transfer={transfer.data?.data} delayed={transfer.data?.delayed} /><Link href="/abuse" className="mt-3 inline-flex min-h-9 items-center gap-1.5 text-sm text-violet-700 underline dark:text-violet-300"><Flag size={16} aria-hidden="true" />Report this transfer</Link></>
     );
-  if (transfer.error)
-    return (
-      <div className="rounded-xl p-4 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 text-center [&>svg]:mx-auto [&>svg]:mb-3 [&>svg]:text-violet-500 [&>input]:my-3">
-        <Lock size={42} />
-        <h1 className="mb-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">
-          This delivery is unavailable.
-        </h1>
-        <p className="mb-4 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-          {state === "expired"
-            ? "This transfer has expired."
-            : transfer.error.message}{" "}
-          Contact the sender for a new link.
-        </p>
-        <Link href="/abuse" className="inline-flex min-h-9 items-center gap-1.5 text-sm text-violet-700 underline dark:text-violet-300"><Flag size={16} aria-hidden="true" />Report this transfer</Link>
-      </div>
-    );
+  if (transfer.error) return <TransferUnavailable state={state} status={transfer.error.status} retrying={transfer.isFetching} onRetry={() => transfer.refetch()} />;
   if (!transfer.data) return <p role="status">Opening your transfer…</p>;
   const t = transfer.data.data;
   if (!t) return null;

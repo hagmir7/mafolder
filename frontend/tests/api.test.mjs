@@ -25,3 +25,23 @@ test("read-only API calls avoid preflight headers while writes retain CSRF prote
   assert.equal(requests[2].headers["X-Requested-With"], "XMLHttpRequest");
   assert.equal(requests[3].headers["X-Management-Token"], "fixture-management-token");
 });
+
+
+test("multipart uploads preserve the browser boundary and retain session and CSRF headers", async (t) => {
+  const requests = [];
+  globalThis.document = { cookie: "XSRF-TOKEN=upload-token" };
+  t.after(() => { delete globalThis.document; });
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({ url, ...options });
+    return url.endsWith("/sanctum/csrf-cookie") ? new Response(null, { status: 204 }) : Response.json({ data: { id: "test" } });
+  });
+  const body = new FormData();
+  body.append("kind", "file"); body.append("file", new Blob(["file contents"]), "notes.txt");
+  await api("admin/blog/assets", { method: "POST", body });
+  const upload = requests.find(request => request.method === "POST");
+  assert.equal(upload.body, body);
+  assert.equal(upload.headers["Content-Type"], undefined);
+  assert.equal(upload.headers["X-XSRF-TOKEN"], "upload-token");
+  assert.equal(upload.headers["X-Requested-With"], "XMLHttpRequest");
+  assert.equal(upload.credentials, "include");
+});

@@ -51,6 +51,7 @@ Artisan::command('sharing:create-admin', function () {
     $this->info('Admin created.');
 });
 Schedule::command('sharing:cleanup')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('blog:cleanup-assets')->hourly()->withoutOverlapping();
 Artisan::command('sharing:reconcile', function () {
     $prefixes = app(ObjectStorage::class)->local() ? ['sealed/', 'previews/', 'archives/', 'staging/'] : ['sealed/', 'previews/', 'archives/'];
     foreach ($prefixes as $prefix) {

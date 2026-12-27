@@ -1,0 +1,24 @@
+import Link from "next/link";
+import { ArrowLeft, CircleHelp, Clock3, Flag, LockKeyhole, RefreshCw, UserRound, WifiOff } from "lucide-react";
+import ActionButton from "@/components/ActionButton";
+
+const linkButton = "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors sm:text-sm";
+export default function TransferUnavailable({ state, status, retrying = false, onRetry }) {
+  const expired = state === "expired";
+  const temporary = !expired && !["revoked", "deleted", "failed"].includes(state) && (!status || status >= 500 || status === 429);
+  const missing = status === 404;
+  const Icon = expired ? Clock3 : temporary ? WifiOff : LockKeyhole;
+  const title = expired ? "This transfer has expired." : temporary ? "We couldn't open this transfer." : missing ? "We couldn't find this transfer." : "This delivery is unavailable.";
+  const description = expired ? "The download window for this link has ended. The files are no longer available through this link." : temporary ? status === 429 ? "There have been too many requests. Wait a moment before trying again." : "We're having trouble connecting right now. Try again in a moment." : missing ? "The link may be incomplete or no longer available. Check that you copied the entire link." : "Access to these files is no longer available from this link.";
+  return <section aria-labelledby="unavailable-transfer-title" className="mx-auto my-3 max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <header className="border-b border-slate-200 bg-gradient-to-br from-violet-50 via-white to-slate-50 p-4 dark:border-slate-800 dark:from-violet-950/40 dark:via-slate-900 dark:to-slate-900 sm:p-5">
+      <span className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-violet-100 bg-white/80 px-2.5 py-1 text-xs font-medium text-violet-700 dark:border-violet-900 dark:bg-violet-950/40 dark:text-violet-300"><span aria-hidden="true" className="size-1.5 rounded-full bg-violet-500" />{expired ? "Link expired" : temporary ? "Connection interrupted" : "Link unavailable"}</span>
+      <div className="flex items-start gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-violet-100 bg-white text-violet-600 shadow-sm dark:border-violet-900 dark:bg-violet-950/40 dark:text-violet-300"><Icon size={23} aria-hidden="true" /></span><div className="min-w-0"><h1 id="unavailable-transfer-title" className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100">{title}</h1><p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{description}</p></div></div>
+    </header>
+    <div className="space-y-4 p-4 sm:p-5">
+      <div className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3 dark:bg-slate-950/60"><UserRound size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-slate-400" /><div><h2 className="text-sm font-semibold">{temporary ? "Your next step" : "Need these files?"}</h2><p className="mt-1 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{temporary ? "Try opening the transfer again. If the problem continues, contact support for help." : expired || state === "failed" ? "Ask the sender to upload the files again and send you a new share link." : "Contact the sender to confirm the link or ask them to share the files again."}</p></div></div>
+      <div className="flex flex-wrap gap-2">{temporary && onRetry && <ActionButton variant="primary" icon={RefreshCw} busy={retrying} onClick={onRetry}>{retrying ? "Checking link..." : "Try again"}</ActionButton>}<Link href="/" className={`${linkButton} ${temporary ? "border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800" : "border-transparent bg-violet-600 text-white shadow-sm hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"}`}><ArrowLeft size={16} aria-hidden="true" />Back to home</Link><Link href="/contact" className={`${linkButton} border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800`}><CircleHelp size={16} aria-hidden="true" />Get help</Link></div>
+    </div>
+    <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-100 px-4 py-2 dark:border-slate-800 sm:px-5"><p className="text-xs text-slate-500 dark:text-slate-400">Concerned about this transfer?</p><Link href="/abuse" className="inline-flex min-h-9 items-center gap-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-violet-700 hover:underline dark:text-slate-400 dark:hover:text-violet-300"><Flag size={14} aria-hidden="true" />Report this transfer</Link></footer>
+  </section>;
+}

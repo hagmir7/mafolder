@@ -185,3 +185,91 @@ test("rich editor formatting, links and history work without submitting the arti
   await expect(content.locator("a")).toHaveAttribute("href", "https://mafolder.com/how-it-works");
   expect(writes).toBe(0);
 });
+
+
+for (const width of [390, 1440]) {
+  test(`tables, image uploads and file attachments survive editing and preview at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await session(page, { id: 1, name: "Admin", is_admin: true });
+    const imageId = "c9d2c994-e0f6-442b-93d1-a005180f6f27";
+    const fileId = "2daaa1c5-c203-4a4a-918f-897001801542";
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRmkAAAAASUVORK5CYII=", "base64");
+    let saved;
+    let uploads = 0;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route("**/api/v1/admin/blog**", route => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { data: [], total: 0, last_page: 1 } });
+      saved = route.request().postDataJSON();
+      return route.fulfill({ status: 201, json: { data: { ...saved, id: 2, slug: "a-media-guide", published_at: null } } });
+    });
+    await page.route("**/api/v1/admin/blog/assets/*", route => route.fulfill({ contentType: "image/png", body: png }));
+    await page.route("**/api/v1/admin/blog/assets", async route => {
+      expect(route.request().headers()["content-type"]).toContain("multipart/form-data; boundary=");
+      uploads++;
+      const image = uploads === 1;
+      if (image) await gate;
+      return route.fulfill({ status: 201, json: { data: { id: image ? imageId : fileId, kind: image ? "image" : "file", name: image ? "project-overview.png" : "notes.txt", size: image ? png.length : 12, width: image ? 40 : null, height: image ? 30 : null } } });
+    });
+    try {
+      await page.goto("/admin/blog");
+      await page.getByLabel("Title", { exact: true }).fill("A media guide");
+      await page.getByLabel("Excerpt", { exact: true }).fill(article.excerpt);
+      const content = page.getByRole("textbox", { name: "Article content", exact: true });
+      await content.fill(article.excerpt);
+      await page.getByLabel("Choose blog images", { exact: true }).setInputFiles({ name: "project-overview.png", mimeType: "image/png", buffer: png });
+      await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled();
+      release();
+      await expect(content.locator("img")).toHaveAttribute("data-blog-asset", imageId);
+      await content.locator("img").click();
+      await page.getByLabel("Image description (alt text)", { exact: true }).fill("Project overview diagram");
+      await expect(content.locator("img")).toHaveAttribute("alt", "Project overview diagram");
+      await page.getByLabel("Choose blog attachments", { exact: true }).setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("project text") });
+      await expect(content.locator("[data-blog-attachment]")).toContainText("notes.txt");
+      await content.locator("p").last().click();
+      await page.getByRole("button", { name: "Insert table", exact: true }).click();
+      await expect(content.locator("table tr")).toHaveCount(3);
+      await page.getByLabel("Table action", { exact: true }).selectOption("addRowAfter");
+      await expect(content.locator("table tr")).toHaveCount(4);
+      await page.getByLabel("Table action", { exact: true }).selectOption("addColumnAfter");
+      await expect(content.locator("table tr").first().locator("th,td")).toHaveCount(4);
+      await content.locator("table td").first().click();
+      await page.keyboard.type("Project value");
+      await page.getByRole("button", { name: "Preview content", exact: true }).click();
+      await expect(page.getByRole("region", { name: "Article table", exact: true })).toContainText("Project value");
+      await expect(page.getByRole("img", { name: "Project overview diagram", exact: true })).toHaveAttribute("src", new RegExp(`/admin/blog/assets/${imageId}$`));
+      await expect(page.getByRole("link").filter({ hasText: "notes.txt" })).toHaveAttribute("href", new RegExp(`/admin/blog/assets/${fileId}$`));
+      if (width === 390) await page.screenshot({ path: test.info().outputPath("media-editor-mobile.png"), fullPage: true });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.getByRole("button", { name: "Edit content", exact: true }).click();
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toBeVisible();
+      expect(uploads).toBe(2);
+      expect(saved.content).toContain(imageId);
+      expect(saved.content).toContain(fileId);
+      expect(saved.content).toContain('"type":"table"');
+    } finally { release(); }
+  });
+}
+
+test("public tables, image alt text and attachment links are in the server HTML", async ({ browser, baseURL }) => {
+  const imageId = "c9d2c994-e0f6-442b-93d1-a005180f6f27";
+  const fileId = "2daaa1c5-c203-4a4a-918f-897001801542";
+  const cell = (type, text) => ({ type, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+  records[0] = { ...article, content_format: "tiptap", content: JSON.stringify({ type: "doc", content: [
+    { type: "image", attrs: { assetId: imageId, alt: "Project overview", width: 40, height: 30 } },
+    { type: "table", content: [{ type: "tableRow", content: [cell("tableHeader", "Name"), cell("tableHeader", "Format")] }, { type: "tableRow", content: [cell("tableCell", "Project notes"), cell("tableCell", "PDF")] }] },
+    { type: "attachment", attrs: { assetId: fileId, name: "project-notes.pdf", size: 1234 } },
+  ] }) };
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+  try {
+    const page = await context.newPage();
+    await page.route("**/api/v1/blog/assets/*", route => route.fulfill({ status: 204 }));
+    await page.goto(new URL(`/blog/${article.slug}`, baseURL).href);
+    await expect(page.getByRole("columnheader", { name: "Name", exact: true })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Project notes", exact: true })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Project overview", exact: true })).toHaveAttribute("src", new RegExp(`/api/v1/blog/assets/${imageId}$`));
+    await expect(page.getByRole("link").filter({ hasText: "project-notes.pdf" })).toHaveAttribute("href", new RegExp(`/api/v1/blog/assets/${fileId}$`));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await context.close(); }
+});

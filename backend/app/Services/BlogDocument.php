@@ -9,8 +9,14 @@ class BlogDocument
 {
     private int $nodes = 0;
 
+    private ?int $postId = null;
+
+    private ?int $userId = null;
+
+    private array $assets = [];
+
     /** @return array{content: string, text: string} */
-    public function normalize(string $content, string $format): array
+    public function normalize(string $content, string $format, ?int $postId = null, ?int $userId = null): array
     {
         if ($format === 'plain') {
             return ['content' => $content, 'text' => trim($content)];
@@ -24,6 +30,9 @@ class BlogDocument
             $this->invalid('The rich-text document must contain an article.');
         }
         $this->nodes = 0;
+        $this->postId = $postId;
+        $this->userId = $userId;
+        $this->assets = [];
         $document = $this->node($document, 0);
 
         return ['content' => json_encode($document, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), 'text' => trim($this->text($document))];
@@ -39,11 +48,13 @@ class BlogDocument
         if (++$this->nodes > 5000 || $depth > 20) {
             $this->invalid('The article has too much nested formatting. Please simplify it.');
         }
-        $blocks = ['paragraph', 'heading', 'bulletList', 'orderedList', 'blockquote', 'codeBlock', 'horizontalRule'];
+        $blocks = ['paragraph', 'heading', 'bulletList', 'orderedList', 'blockquote', 'codeBlock', 'horizontalRule', 'image', 'attachment'];
         $children = [
-            'doc' => $blocks, 'paragraph' => ['text', 'hardBreak'], 'heading' => ['text', 'hardBreak'],
+            'doc' => [...$blocks, 'table'], 'paragraph' => ['text', 'hardBreak'], 'heading' => ['text', 'hardBreak'],
             'bulletList' => ['listItem'], 'orderedList' => ['listItem'], 'listItem' => $blocks,
             'blockquote' => $blocks, 'codeBlock' => ['text'], 'text' => [], 'hardBreak' => [], 'horizontalRule' => [],
+            'image' => [], 'attachment' => [], 'table' => ['tableRow'],
+            'tableRow' => ['tableCell', 'tableHeader'], 'tableCell' => $blocks, 'tableHeader' => $blocks,
         ];
         $type = $input['type'] ?? '';
         if (! is_string($type) || ! array_key_exists($type, $children)) {
@@ -74,6 +85,31 @@ class BlogDocument
         if ($type === 'orderedList') {
             $node['attrs']['start'] = max(1, min(100000, (int) ($input['attrs']['start'] ?? 1)));
         }
+        if (in_array($type, ['image', 'attachment'], true)) {
+            $id = $input['attrs']['assetId'] ?? null;
+            if (! is_string($id)) {
+                $this->invalid('Upload images and files using the editor attachment controls.');
+            }
+            $kind = $type === 'image' ? 'image' : 'file';
+            $asset = $this->assets[$id] ??= app(BlogAssets::class)->resolve($id, $kind, $this->postId, $this->userId);
+            if ($asset->kind !== $kind) {
+                $this->invalid('The attachment type does not match this content block.');
+            }
+            $node['attrs'] = ['assetId' => $asset->id, 'name' => $asset->name, 'size' => (int) $asset->size];
+            if ($type === 'image') {
+                $alt = $input['attrs']['alt'] ?? '';
+                $node['attrs'] += ['alt' => is_string($alt) ? mb_substr($alt, 0, 500) : '', 'width' => $asset->width, 'height' => $asset->height];
+            }
+        }
+        if (in_array($type, ['tableCell', 'tableHeader'], true)) {
+            foreach (['colspan' => 20, 'rowspan' => 50] as $attribute => $maximum) {
+                $span = $input['attrs'][$attribute] ?? 1;
+                if (! is_int($span) || $span < 1 || $span > $maximum) {
+                    $this->invalid('Use tables with at most 20 columns and 50 rows.');
+                }
+                $node['attrs'][$attribute] = $span;
+            }
+        }
         if (isset($input['content'])) {
             if (! is_array($input['content']) || ! array_is_list($input['content'])) {
                 $this->invalid('The article contains an invalid text block.');
@@ -87,7 +123,48 @@ class BlogDocument
             }
         }
 
+        if ($type === 'table') {
+            $this->table($node);
+        }
+
         return $node;
+    }
+
+    private function table(array $node): void
+    {
+        $rows = $node['content'] ?? [];
+        if (count($rows) < 1 || count($rows) > 50) {
+            $this->invalid('Use tables with 1 to 50 rows.');
+        }
+        $grid = [];
+        foreach ($rows as $rowIndex => $row) {
+            $column = 0;
+            foreach ($row['content'] ?? [] as $cell) {
+                while (isset($grid[$rowIndex][$column])) {
+                    $column++;
+                }
+                $width = $cell['attrs']['colspan'];
+                $height = $cell['attrs']['rowspan'];
+                if ($column + $width > 20 || $rowIndex + $height > count($rows)) {
+                    $this->invalid('The table has invalid merged cells or exceeds its size limit.');
+                }
+                for ($y = $rowIndex; $y < $rowIndex + $height; $y++) {
+                    for ($x = $column; $x < $column + $width; $x++) {
+                        if (isset($grid[$y][$x])) {
+                            $this->invalid('The table contains overlapping merged cells.');
+                        }
+                        $grid[$y][$x] = true;
+                    }
+                }
+                $column += $width;
+            }
+        }
+        $columns = count($grid[0] ?? []);
+        foreach (array_keys($rows) as $index) {
+            if ($columns === 0 || count($grid[$index] ?? []) !== $columns) {
+                $this->invalid('Every table row must have the same number of columns.');
+            }
+        }
     }
 
     private function mark(mixed $mark): array

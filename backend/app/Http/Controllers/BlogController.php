@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\BlogPost;
+use App\Services\BlogAssets;
 use App\Services\BlogDocument;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -87,7 +88,7 @@ class BlogController extends Controller
         $data['excerpt'] = $data['excerpt'] ?? '';
         $data['content'] = $data['content'] ?? '';
         $data['content_format'] = $data['content_format'] ?? $post?->content_format ?? 'plain';
-        $document = app(BlogDocument::class)->normalize($data['content'], $data['content_format']);
+        $document = app(BlogDocument::class)->normalize($data['content'], $data['content_format'], $post?->id, $request->user()->id);
         if ($data['is_published'] && mb_strlen(trim(preg_replace('/\s+/u', ' ', $document['text']))) < 100) {
             throw ValidationException::withMessages(['content' => 'Write at least 100 characters of article text before publishing.']);
         }
@@ -111,6 +112,7 @@ class BlogController extends Controller
         $post = DB::transaction(function () use ($request, $data) {
             $created = BlogPost::create($data + ['author_id' => $request->user()->id]);
             $id = $created->id;
+            app(BlogAssets::class)->attach($id, $data['content'], $data['content_format'], $request->user()->id);
             $this->audit($request, $data['is_published'] ? 'blog.published' : 'blog.draft_created', $id);
 
             return DB::table('blog_posts')->where('id', $id)->first();
@@ -127,6 +129,7 @@ class BlogController extends Controller
             $data = $this->validated($request, $current);
             $wasPublished = $current->is_published;
             $current->fill($data)->save();
+            app(BlogAssets::class)->attach($post, $data['content'], $data['content_format'], $request->user()->id);
             $action = ! $data['is_published'] && $wasPublished ? 'blog.unpublished' : ($data['is_published'] && ! $wasPublished ? 'blog.published' : 'blog.updated');
             $this->audit($request, $action, $post);
 
